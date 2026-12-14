@@ -1,11 +1,24 @@
 import * as Cesium from 'cesium';
+import { CityLook } from './city';
+import { Environment, QUALITIES, type Quality } from './environment';
 
 export interface ViewerSetup {
   viewer: Cesium.Viewer;
   hasIon: boolean;
   buildings: Cesium.Cesium3DTileset | null;
+  city: CityLook | null;
+  env: Environment;
   warnings: string[];
+  /** called when rendering hit an error that the facade-shader fallback could not absorb */
+  onRenderError?: (message: string) => void;
 }
+
+const QUALITY_KEY = 'pt.quality';
+export function initialQuality(param: string | null): Quality {
+  const q = (param ?? localStorage.getItem(QUALITY_KEY) ?? 'balanced') as Quality;
+  return QUALITIES.includes(q) ? q : 'balanced';
+}
+export function saveQuality(q: Quality) { try { localStorage.setItem(QUALITY_KEY, q); } catch { /* private mode */ } }
 
 const OSM_CREDIT = new Cesium.Credit(
   'Map tiles © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
@@ -33,6 +46,9 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     creditContainer,
     baseLayer: false,
     msaaSamples: 4,
+    showRenderLoopErrors: false,
+    shadows: false,
+    terrainShadows: Cesium.ShadowMode.RECEIVE_ONLY,
   });
   const { scene } = viewer;
   scene.globe.depthTestAgainstTerrain = true;
@@ -51,9 +67,11 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
   };
 
   let buildings: Cesium.Cesium3DTileset | null = null;
+  let imagery: Cesium.ImageryLayer | undefined;
   if (hasIon) {
     try {
-      viewer.imageryLayers.add(Cesium.ImageryLayer.fromWorldImagery({}));
+      imagery = Cesium.ImageryLayer.fromWorldImagery({});
+      viewer.imageryLayers.add(imagery);
       // Await the terrain provider before anything samples heights. (scene.setTerrain() resolves later, so
       // the first version sampled the ellipsoid and the whole line ended up ~30-90 m under the KL terrain.)
       scene.terrainProvider = await Cesium.createWorldTerrainAsync();
@@ -61,7 +79,7 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
       console.warn('Cesium ion assets failed to load', err);
       warnings.push('Cesium ion assets could not be loaded (check the token and its allowed URLs). Falling back to a flat map.');
       viewer.imageryLayers.removeAll();
-      addOsmTiles();
+      imagery = addOsmTiles();
       scene.terrainProvider = new Cesium.EllipsoidTerrainProvider();
     }
     if (scene.terrainProvider instanceof Cesium.CesiumTerrainProvider) {
@@ -74,16 +92,29 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
       }
     }
   } else {
-    addOsmTiles();
+    imagery = addOsmTiles();
   }
-  // A fixed, late-morning light (from the south-east, high) so trains and buildings look the same at any
-  // simulated hour instead of going black at night.
-  const centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12);
-  const enu = Cesium.Transforms.eastNorthUpToFixedFrame(centre);
-  const dirLocal = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(-0.45, 0.35, -0.82), new Cesium.Cartesian3());
-  scene.light = new Cesium.DirectionalLight({
-    direction: Cesium.Matrix4.multiplyByPointAsVector(enu, dirLocal, new Cesium.Cartesian3()),
-    intensity: 2.2,
+  let city: CityLook | null = null;
+  if (buildings) {
+    try {
+      city = new CityLook(viewer, buildings);
+    } catch (err) {
+      console.warn('Facade shader unavailable', err);
+      warnings.push('Procedural building facades are not supported here; using plain colours.');
+    }
+  }
+  const env = new Environment(viewer, imagery, city);
+  const setup: ViewerSetup = { viewer, hasIon, buildings, city, env, warnings };
+  // If the facade shader breaks rendering on some GPU, drop it, keep the plain-colour style and restart.
+  scene.renderError.addEventListener((_s: Cesium.Scene, err: unknown) => {
+    console.warn('Render error', err);
+    if (city && city.usingShader) {
+      city.disableShader();
+      setup.onRenderError?.('Procedural building facades failed on this GPU and were switched off.');
+      viewer.useDefaultRenderLoop = true;
+    } else {
+      setup.onRenderError?.('Rendering stopped: ' + (err instanceof Error ? err.message : String(err)).slice(0, 160));
+    }
   });
   // In see-through mode the camera may go under the street; keep it from sinking out of sight.
   scene.preRender.addEventListener(() => {
@@ -91,7 +122,7 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     const c = viewer.camera.positionCartographic;
     if (c.height < -120) viewer.camera.position = Cesium.Cartesian3.fromRadians(c.longitude, c.latitude, -120);
   });
-  return { viewer, hasIon, buildings, warnings };
+  return setup;
 }
 
 /** Make the ground (and buildings) see-through so tunnels and underground stations are visible. */
@@ -102,9 +133,8 @@ export function setUnderground(setup: ViewerSetup, on: boolean) {
   t.frontFaceAlphaByDistance = new Cesium.NearFarScalar(300, 0.25, 20000, 0.85);
   t.backFaceAlpha = 0.3;
   scene.screenSpaceCameraController.enableCollisionDetection = !on;
-  if (setup.buildings) {
-    setup.buildings.style = new Cesium.Cesium3DTileStyle({ color: on ? "color('white', 0.35)" : "color('white', 1.0)" });
-  }
+  if (setup.city) setup.city.apply({ underground: on });
+  else if (setup.buildings) setup.buildings.style = new Cesium.Cesium3DTileStyle({ color: on ? "color('white', 0.35)" : "color('white', 1.0)" });
 }
 
 export const OVERVIEW = {

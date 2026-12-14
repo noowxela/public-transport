@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Cesium from 'cesium';
 import type { LineData } from './lib/types';
 import { formatMyt, mytDate, nextDepartures, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
-import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, type ViewerSetup } from './cesium/viewer';
+import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, initialQuality, saveQuality, type ViewerSetup } from './cesium/viewer';
+import { ViaductLayer } from './cesium/viaduct';
+import { QUALITIES, type Quality } from './cesium/environment';
 import { buildGeometry, drawLine, KIND_LABEL } from './cesium/lineLayer';
 import { TrainManager, tripIdFromEntityId } from './cesium/trains';
 import { CameraFollow } from './cesium/follow';
@@ -48,6 +50,8 @@ export default function App() {
   const [underground, setUndergroundState] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
   const [commute, setCommute] = useState<CommuteStatus>({ state: 'idle' });
+  const [quality, setQuality] = useState<Quality>(() => initialQuality(params.get('quality')));
+  const qualityRef = useRef(quality);
 
   const addNotice = useCallback((n: string) => setNotices((xs) => (xs.includes(n) ? xs : [...xs, n])), []);
 
@@ -65,7 +69,10 @@ export default function App() {
         const setup = await createViewer(container.current, credits.current, token);
         if (cancelled) { setup.viewer.destroy(); return; }
         setupRef.current = setup;
-        destroy = () => { followRef.current?.destroy(); trainsRef.current?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        let viaduct: ViaductLayer | null = null;
+        destroy = () => { followRef.current?.destroy(); trainsRef.current?.destroy(); viaduct?.destroy(); setup.env.destroy(); setup.city?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        setup.onRenderError = addNotice;
+        setup.env.setQuality(qualityRef.current);
         setHasIon(setup.hasIon);
         setup.warnings.forEach(addNotice);
         if (!setup.hasIon) addNotice('No Cesium ion token: showing a flat 2D map without terrain or 3D buildings. Set VITE_CESIUM_ION_TOKEN to enable Cesium World Terrain + OSM Buildings.');
@@ -79,6 +86,7 @@ export default function App() {
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
         drawLine(viewer, data, geo);
+        viaduct = new ViaductLayer(viewer, data, geo, import.meta.env.BASE_URL + 'textures/concrete.png');
         const trains = new TrainManager(viewer, data, geo, import.meta.env.BASE_URL + 'models/');
         trains.update(start.ms, true);
         trainsRef.current = trains;
@@ -96,7 +104,7 @@ export default function App() {
           else if (tripId) setSelection({ type: 'train', tripId });
           else setSelection(null);
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium } });
+        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium, env: setup.env, city: setup.city, viaduct } });
         setLine(data);
         setStatus('ready');
         if (params.get('view') === 'underground') { setUnderground(setup, true); setUndergroundState(true); }
@@ -133,6 +141,7 @@ export default function App() {
   const togglePlay = () => { const v = viewer(); if (v) { v.clock.shouldAnimate = !v.clock.shouldAnimate; setPlaying(v.clock.shouldAnimate); } };
   const changeSpeed = (s: number) => { setSpeed(s); const v = viewer(); if (v) v.clock.multiplier = s; };
   const goNow = () => { stopCommute(); setTime(Date.now()); changeSpeed(1); const v = viewer(); if (v) v.clock.shouldAnimate = true; };
+  const changeQuality = (q: Quality) => { setQuality(q); qualityRef.current = q; saveQuality(q); setupRef.current?.env.setQuality(q); };
   const toggleUnderground = () => { const s = setupRef.current; if (!s) return; setUnderground(s, !underground); setUndergroundState(!underground); };
   const fly = (view: typeof OVERVIEW, ug: boolean) => {
     stopCommute();
@@ -186,6 +195,12 @@ export default function App() {
           <label className="toggle">
             <input type="checkbox" checked={underground} onChange={toggleUnderground} disabled={status !== 'ready'} />
             <span>See-through ground (underground view)</span>
+          </label>
+          <label className="quality">
+            <span>Graphics</span>
+            <select value={quality} onChange={(e) => changeQuality(e.target.value as Quality)} disabled={status !== 'ready'} aria-label="Graphics quality">
+              {QUALITIES.map((q) => <option key={q} value={q}>{q === 'low' ? 'Low · no shadows, plain buildings' : q === 'balanced' ? 'Balanced · shadows + facades' : 'High · soft shadows + ambient occlusion'}</option>)}
+            </select>
           </label>
         </div>
         <p className="hint">Drag to move the map · scroll or pinch to zoom · right-drag / Ctrl+drag (two fingers) to tilt and rotate</p>

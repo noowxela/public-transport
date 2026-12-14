@@ -1,0 +1,153 @@
+import * as Cesium from 'cesium';
+import { encodedStyleJson, fallbackStyleJson } from '../lib/buildingStyle';
+
+/**
+ * Procedural facades for Cesium OSM Buildings. The tileset style encodes each building's estimated height, type
+ * and an id hash into its colour (colorBlendMode REPLACE), and this fragment shader turns that into window grids,
+ * floor lines, curtain walls, roof colours and lit windows at night. Positions are taken into a local ENU frame
+ * via an eye->local matrix computed in double precision on the CPU every frame, so the grid does not swim.
+ */
+export const FACADE_GLSL = /* glsl */ `
+float pt_hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float pt_band(float x, float lo, float hi, float w) {
+  return clamp(smoothstep(lo - w, lo + w, x) - smoothstep(hi - w, hi + w, x), 0.0, 1.0);
+}
+vec3 pt_pick4(float r, vec3 a, vec3 b, vec3 c, vec3 d) {
+  return r < 0.25 ? a : (r < 0.5 ? b : (r < 0.75 ? c : d));
+}
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  vec3 enc = floor(material.baseColor.rgb * 255.0 + 0.5);
+  if (u_enabled < 0.5 || enc.g > 249.0) return;
+  float hgt = max(enc.r, 1.0);
+  float btype = floor((enc.g - 5.0) / 40.0 + 0.5);
+  float rnd = enc.b / 251.0;
+  float rnd2 = fract(rnd * 37.17 + 0.31);
+  float rnd3 = fract(rnd * 91.73 + 0.57);
+
+  vec3 posEC = fsInput.attributes.positionEC;
+  vec3 pL = (u_eyeToLocal * vec4(posEC, 1.0)).xyz;
+  vec3 nL = normalize((u_eyeToLocal * vec4(fsInput.attributes.normalEC, 0.0)).xyz);
+  float px = max(length(posEC) * u_pixelSize, 0.001);
+
+  bool house = btype == 1.0 || (btype == 0.0 && hgt <= 9.0);
+  bool shed = btype == 4.0 || btype == 6.0;
+  bool glassy = (btype == 3.0 && hgt > 22.0) || (hgt > 38.0 && rnd2 < 0.55);
+
+  vec3 wall;
+  if (house) wall = pt_pick4(rnd, vec3(0.93, 0.89, 0.80), vec3(0.95, 0.85, 0.72), vec3(0.89, 0.89, 0.86), vec3(0.95, 0.92, 0.76));
+  else if (shed) wall = pt_pick4(rnd, vec3(0.80, 0.83, 0.85), vec3(0.70, 0.75, 0.79), vec3(0.86, 0.85, 0.82), vec3(0.60, 0.67, 0.72));
+  else if (btype == 5.0) wall = pt_pick4(rnd, vec3(0.94, 0.91, 0.84), vec3(0.90, 0.83, 0.70), vec3(0.95, 0.95, 0.93), vec3(0.84, 0.76, 0.64));
+  else wall = pt_pick4(rnd, vec3(0.92, 0.91, 0.88), vec3(0.85, 0.83, 0.79), vec3(0.78, 0.78, 0.77), vec3(0.93, 0.87, 0.79));
+  vec3 glass = pt_pick4(rnd3, vec3(0.16, 0.25, 0.30), vec3(0.24, 0.30, 0.35), vec3(0.13, 0.21, 0.24), vec3(0.33, 0.39, 0.42));
+
+  vec3 roof;
+  if (house) roof = pt_pick4(rnd2, vec3(0.60, 0.32, 0.23), vec3(0.49, 0.27, 0.21), vec3(0.35, 0.36, 0.39), vec3(0.66, 0.42, 0.30));
+  else if (shed) roof = pt_pick4(rnd2, vec3(0.74, 0.76, 0.77), vec3(0.62, 0.66, 0.68), vec3(0.36, 0.49, 0.62), vec3(0.68, 0.54, 0.44));
+  else roof = pt_pick4(rnd2, vec3(0.62, 0.61, 0.58), vec3(0.54, 0.54, 0.52), vec3(0.68, 0.66, 0.62), vec3(0.47, 0.49, 0.49));
+  float roofDetail = 1.0 - smoothstep(0.4, 1.2, px);
+  roof *= mix(1.0, 0.88 + 0.12 * pt_hash(floor(pL.xy / 3.5) + rnd * 13.0), roofDetail);
+
+  // Facade grid: u runs along the wall, z up; one cell = one window bay x one storey.
+  vec2 nh = normalize(nL.xy + vec2(1e-5, 0.0));
+  float u = dot(pL.xy, vec2(-nh.y, nh.x));
+  float floorH = house ? 3.0 : (shed ? 5.0 : (btype == 3.0 || glassy ? 3.8 : 3.1));
+  float colW = glassy ? 1.5 : (house ? 3.2 : (shed ? 6.0 : 2.6 + rnd3 * 1.2));
+  vec2 g = vec2(u / colW, (pL.z + rnd * floorH) / floorH);
+  vec2 f = fract(g);
+  vec2 id = floor(g);
+  vec2 aa = vec2(px / colW, px / floorH) * 0.75 + 0.002;
+  float win;
+  if (glassy) win = pt_band(f.x, 0.04, 0.96, aa.x) * pt_band(f.y, 0.24, 0.985, aa.y);
+  else if (shed) win = pt_band(f.y, 0.62, 0.8, aa.y) * pt_band(f.x, 0.1, 0.9, aa.x) * step(0.5, pt_hash(vec2(id.x, 3.0) + rnd));
+  else if (house) win = pt_band(f.x, 0.3, 0.7, aa.x) * pt_band(f.y, 0.35, 0.8, aa.y);
+  else win = pt_band(f.x, 0.18, 0.82, aa.x) * pt_band(f.y, 0.3, 0.82, aa.y);
+  float coverage = glassy ? 0.72 : (shed ? 0.07 : (house ? 0.16 : 0.36));
+  float detail = 1.0 - smoothstep(0.3, 0.75, px / min(colW, floorH));
+  win = mix(coverage, win, detail);
+  float slab = glassy ? 0.0 : (1.0 - pt_band(f.y, 0.05, 1.0, aa.y)) * detail;
+  float rib = shed ? (0.5 + 0.5 * sin(u * 12.566)) * (1.0 - smoothstep(0.08, 0.25, px)) : 0.0;
+  vec3 facade = wall * (1.0 - 0.13 * slab - 0.06 * rib);
+
+  vec3 V = normalize(-posEC);
+  float fres = pow(1.0 - clamp(abs(dot(normalize(fsInput.attributes.normalEC), V)), 0.0, 1.0), 3.0);
+  vec3 sky = mix(vec3(0.58, 0.67, 0.77), vec3(0.05, 0.07, 0.12), u_night);
+  vec3 glassCol = mix(glass, sky, 0.22 + 0.55 * fres);
+  float wv = pt_hash(id + rnd * 71.0);
+  if (!glassy) glassCol = mix(glassCol, vec3(0.58, 0.53, 0.46), step(0.78, wv) * 0.55 * detail);
+  vec3 wallAlbedo = mix(facade, glassCol, win);
+
+  float litFrac = shed ? 0.12 : (btype == 3.0 ? 0.55 : (house ? 0.42 : 0.5));
+  float lit = step(1.0 - litFrac, pt_hash(id * 1.37 + vec2(rnd * 17.0, floor(dot(nh, vec2(3.1, 7.7))))));
+  lit = mix(litFrac, lit, detail);
+  vec3 lamp = mix(vec3(1.0, 0.76, 0.45), vec3(0.86, 0.92, 1.0), step(0.7, wv));
+  vec3 emissive = lamp * win * lit * u_night * 1.5;
+
+  float isRoof = smoothstep(0.55, 0.75, abs(nL.z));
+  vec3 albedo = mix(wallAlbedo, roof, isRoof);
+  material.diffuse = czm_srgbToLinear(albedo);
+  material.roughness = mix(mix(0.88, glassy ? 0.12 : 0.3, win), 0.92, isRoof);
+  material.specular = vec3(mix(0.04, glassy ? 0.3 : 0.1, win * (1.0 - isRoof)));
+  material.emissive = emissive * (1.0 - isRoof);
+}
+`;
+
+export interface CityOptions { shader: boolean; underground: boolean }
+
+export class CityLook {
+  readonly shader: Cesium.CustomShader;
+  private localFromWorld: Cesium.Matrix4;
+  private scratch = new Cesium.Matrix4();
+  private remove: () => void;
+  private opts: CityOptions = { shader: true, underground: false };
+  /** set when the shader failed to compile/run and was switched off */
+  failed = false;
+  night = 0;
+
+  constructor(private viewer: Cesium.Viewer, private tileset: Cesium.Cesium3DTileset, centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12)) {
+    this.localFromWorld = Cesium.Matrix4.inverseTransformation(Cesium.Transforms.eastNorthUpToFixedFrame(centre), new Cesium.Matrix4());
+    this.shader = new Cesium.CustomShader({
+      mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+      lightingModel: Cesium.LightingModel.PBR,
+      uniforms: {
+        u_eyeToLocal: { type: Cesium.UniformType.MAT4, value: new Cesium.Matrix4() },
+        u_pixelSize: { type: Cesium.UniformType.FLOAT, value: 0.001 },
+        u_night: { type: Cesium.UniformType.FLOAT, value: 0 },
+        u_enabled: { type: Cesium.UniformType.FLOAT, value: 1 },
+      },
+      fragmentShaderText: FACADE_GLSL,
+    });
+    this.remove = viewer.scene.preRender.addEventListener(() => this.tick());
+    this.apply(this.opts);
+  }
+
+  apply(opts: Partial<CityOptions>) {
+    this.opts = { ...this.opts, ...opts };
+    const useShader = this.opts.shader && !this.failed;
+    const alpha = this.opts.underground ? 0.35 : 1.0;
+    this.tileset.customShader = useShader ? this.shader : undefined;
+    this.tileset.colorBlendMode = useShader ? Cesium.Cesium3DTileColorBlendMode.REPLACE : Cesium.Cesium3DTileColorBlendMode.HIGHLIGHT;
+    this.tileset.style = new Cesium.Cesium3DTileStyle(useShader ? encodedStyleJson(alpha) : fallbackStyleJson(alpha));
+  }
+
+  get usingShader() { return this.opts.shader && !this.failed; }
+
+  /** Turn the shader off for good (e.g. after a render error) and keep the plain-colour style. */
+  disableShader() { this.failed = true; this.apply({}); }
+
+  private tick() {
+    const cam = this.viewer.camera;
+    Cesium.Matrix4.multiply(this.localFromWorld, cam.inverseViewMatrix, this.scratch);
+    this.shader.setUniform('u_eyeToLocal', Cesium.Matrix4.clone(this.scratch, new Cesium.Matrix4()));
+    const fr = cam.frustum as Cesium.PerspectiveFrustum;
+    const h = this.viewer.scene.canvas.clientHeight || 800;
+    const fovy = fr.fovy ?? Cesium.Math.toRadians(60);
+    this.shader.setUniform('u_pixelSize', (2 * Math.tan(fovy / 2)) / h);
+    this.shader.setUniform('u_night', this.night);
+  }
+
+  destroy() { this.remove(); }
+}

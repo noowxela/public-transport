@@ -3,6 +3,9 @@ import type { Direction, LineData, Station } from '../lib/types';
 
 /** Each direction runs on its own track, offset this far to the left of the GTFS centreline. */
 export const TRACK_OFFSET = 2.2;
+/** Path vertices (~33 m apart) per far-zoom polyline piece, and the distance under which pieces hide. */
+const POLY_PIECE = 8;
+const POLY_NEAR_M = 700;
 
 export interface Geometry {
   /** centreline (between the two tracks) at rail level, per path vertex of direction 0 */
@@ -75,18 +78,10 @@ const scratchM3 = new Cesium.Matrix3();
 
 const CONCRETE = Cesium.Color.fromCssColorString('#c9ceca');
 
-function orientedBox(center: Cesium.Cartesian3, q: Cesium.Quaternion, dims: Cesium.Cartesian3) {
-  return new Cesium.GeometryInstance({
-    geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: dims, vertexFormat: Cesium.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat }),
-    modelMatrix: Cesium.Matrix4.fromRotationTranslation(Cesium.Matrix3.fromQuaternion(q), center),
-  });
-}
-
 /** Draw the alignment (rails, twin tunnel bores, viaduct deck + piers) and the stations. */
 export function drawLine(viewer: Cesium.Viewer, line: LineData, geo: Geometry) {
   const color = Cesium.Color.fromCssColorString(line.color);
   const dir: Direction = line.directions['0'];
-  const ground = geo.ground['0'];
   const ds = new Cesium.CustomDataSource('line-' + line.id);
   viewer.dataSources.add(ds);
   const railColor = Cesium.Color.fromCssColorString('#2c8a5a');
@@ -98,16 +93,32 @@ export function drawLine(viewer: Cesium.Viewer, line: LineData, geo: Geometry) {
     for (const [kind, from, to] of d.kinds) {
       const slice = pos.slice(Math.max(0, from - 1), to + 2).map((p) => offsetUp(p, 0.1));
       const under = kind === 'tunnel' || kind === 'cutting';
-      ds.entities.add({
-        id: 'track:' + d.directionId + ':' + kind + ':' + from,
-        polyline: {
-          positions: slice,
-          width: under ? 2 : 2.5,
-          arcType: Cesium.ArcType.NONE,
-          material: under ? new Cesium.PolylineDashMaterialProperty({ color: railColor.withAlpha(0.8), dashLength: 14 }) : railColor,
-          depthFailMaterial: under ? new Cesium.PolylineDashMaterialProperty({ color: railColor.brighten(0.3, new Cesium.Color()).withAlpha(0.4), dashLength: 14 }) : undefined,
-        },
-      });
+      if (under) {
+        ds.entities.add({
+          id: 'track:' + d.directionId + ':' + kind + ':' + from,
+          polyline: {
+            positions: slice,
+            width: 2,
+            arcType: Cesium.ArcType.NONE,
+            material: new Cesium.PolylineDashMaterialProperty({ color: railColor.withAlpha(0.8), dashLength: 14 }),
+            depthFailMaterial: new Cesium.PolylineDashMaterialProperty({ color: railColor.brighten(0.3, new Cesium.Color()).withAlpha(0.4), dashLength: 14 }),
+          },
+        });
+      } else {
+        // ~260 m pieces so each can hide once the camera is close enough for the modelled rails (viaduct.ts).
+        for (let k = 0; k < slice.length - 1; k += POLY_PIECE) {
+          ds.entities.add({
+            id: 'track:' + d.directionId + ':' + kind + ':' + from + ':' + k,
+            polyline: {
+              positions: slice.slice(k, Math.min(slice.length, k + POLY_PIECE + 1)),
+              width: 2.5,
+              arcType: Cesium.ArcType.NONE,
+              material: railColor,
+              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(POLY_NEAR_M, Number.MAX_VALUE),
+            },
+          });
+        }
+      }
       if (under) {
         ds.entities.add({
           id: 'tube:' + d.directionId + ':' + from,
@@ -121,44 +132,6 @@ export function drawLine(viewer: Cesium.Viewer, line: LineData, geo: Geometry) {
       }
     }
   }
-
-  // Viaduct: a U-shaped box-girder deck (with parapets) swept along the centreline, plus piers with
-  // pier caps, each batched into a single Primitive.
-  const deck: Cesium.GeometryInstance[] = [];
-  const piers: Cesium.GeometryInstance[] = [];
-  const caps: Cesium.GeometryInstance[] = [];
-  const deckShape = [[-4.9, -2.3], [4.9, -2.3], [4.9, 0.55], [4.65, 0.55], [4.65, -0.2], [-4.65, -0.2], [-4.65, 0.55], [-4.9, 0.55]]
-    .map(([x, y]) => new Cesium.Cartesian2(x, y));
-  const DECK_MID = (-2.3 + 0.55) / 2;
-  for (const [kind, from, to] of dir.kinds) {
-    if (kind !== 'elevated') continue;
-    const idx: number[] = [];
-    for (let i = Math.max(0, from - 1); i <= Math.min(dir.path.length - 1, to + 1); i++) idx.push(i);
-    deck.push(new Cesium.GeometryInstance({
-      geometry: new Cesium.PolylineVolumeGeometry({
-        // PolylineVolumeGeometry centres the shape's bounding box on the line, so shift the line instead.
-        polylinePositions: idx.map((i) => offsetUp(geo.centre[i], DECK_MID)),
-        shapePositions: deckShape,
-        cornerType: Cesium.CornerType.MITERED,
-        vertexFormat: Cesium.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat,
-      }),
-    }));
-    let last = -Infinity;
-    for (const i of idx) {
-      const h = dir.path[i][2];
-      if (dir.path[i][3] - last < 34 || h < 6) continue;
-      last = dir.path[i][3];
-      const len = h - 3.6;
-      piers.push(new Cesium.GeometryInstance({
-        geometry: new Cesium.CylinderGeometry({ length: len, topRadius: 1.15, bottomRadius: 1.35, slices: 14, vertexFormat: Cesium.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat }),
-        modelMatrix: Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(dir.path[i][0], dir.path[i][1], ground[i] + len / 2)),
-      }));
-      caps.push(orientedBox(offsetUp(geo.centre[i], -2.95), geo.orientations['0'][i], new Cesium.Cartesian3(2.4, 7.2, 1.3)));
-    }
-  }
-  const concrete = new Cesium.MaterialAppearance({ material: Cesium.Material.fromType('Color', { color: CONCRETE }), faceForward: true, translucent: false });
-  if (deck.length) viewer.scene.primitives.add(new Cesium.Primitive({ geometryInstances: deck, appearance: concrete, asynchronous: true }));
-  if (piers.length) viewer.scene.primitives.add(new Cesium.Primitive({ geometryInstances: [...piers, ...caps], appearance: concrete, asynchronous: true }));
 
   for (const s of line.stations) addStation(ds, line, dir, geo, s, color);
   return ds;
