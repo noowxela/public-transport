@@ -1,7 +1,12 @@
 import * as Cesium from 'cesium';
 import type { Direction, LineData, Station } from '../lib/types';
 
+/** Each direction runs on its own track, offset this far to the left of the GTFS centreline. */
+export const TRACK_OFFSET = 2.2;
+
 export interface Geometry {
+  /** centreline (between the two tracks) at rail level, per path vertex of direction 0 */
+  centre: Cesium.Cartesian3[];
   /** ground height (m, ellipsoidal) per path vertex, per direction */
   ground: Record<string, number[]>;
   /** absolute rail-level positions per path vertex, per direction */
@@ -29,15 +34,18 @@ export async function buildGeometry(viewer: Cesium.Viewer, line: LineData): Prom
   const ground: Geometry['ground'] = {};
   const positions: Geometry['positions'] = {};
   const orientations: Geometry['orientations'] = {};
+  const centre: Cesium.Cartesian3[] = [];
   let k = 0;
   for (const d of dirs) {
     ground[d.directionId] = d.path.map(() => (flat ? 0 : carto[k++].height || 0));
-    positions[d.directionId] = d.path.map((p, i) => Cesium.Cartesian3.fromDegrees(p[0], p[1], ground[d.directionId][i] + p[2]));
-    orientations[d.directionId] = orientationsAlong(positions[d.directionId]);
+    const centreLine = d.path.map((p, i) => Cesium.Cartesian3.fromDegrees(p[0], p[1], ground[d.directionId][i] + p[2]));
+    if (d.directionId === dirs[0].directionId) centre.push(...centreLine);
+    orientations[d.directionId] = orientationsAlong(centreLine);
+    positions[d.directionId] = centreLine.map((p, i) => lateral(p, orientations[d.directionId][i], TRACK_OFFSET));
   }
   const stationGround: Record<string, number> = {};
   line.stations.forEach((s) => (stationGround[s.id] = flat ? 0 : carto[k++].height || 0));
-  return { ground, positions, orientations, stationGround };
+  return { centre, ground, positions, orientations, stationGround };
 }
 
 export function orientationsAlong(pos: Cesium.Cartesian3[]): Cesium.Quaternion[] {
@@ -58,75 +66,99 @@ export function orientationsAlong(pos: Cesium.Cartesian3[]): Cesium.Quaternion[]
 const KIND_LABEL: Record<string, string> = { tunnel: 'tunnel', cutting: 'cut & cover', elevated: 'viaduct', 'at-grade': 'at grade' };
 export { KIND_LABEL };
 
-/** Draw the alignment (track, tunnel tube, viaduct deck + piers) and the stations. */
+/** Move a point sideways (positive = left of the travel direction) using an orientation whose x axis is the travel direction. */
+export function lateral(p: Cesium.Cartesian3, q: Cesium.Quaternion, metres: number): Cesium.Cartesian3 {
+  const y = Cesium.Matrix3.getColumn(Cesium.Matrix3.fromQuaternion(q, scratchM3), 1, new Cesium.Cartesian3());
+  return Cesium.Cartesian3.add(p, Cesium.Cartesian3.multiplyByScalar(y, metres, y), new Cesium.Cartesian3());
+}
+const scratchM3 = new Cesium.Matrix3();
+
+const CONCRETE = Cesium.Color.fromCssColorString('#c9ceca');
+
+function orientedBox(center: Cesium.Cartesian3, q: Cesium.Quaternion, dims: Cesium.Cartesian3) {
+  return new Cesium.GeometryInstance({
+    geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: dims, vertexFormat: Cesium.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat }),
+    modelMatrix: Cesium.Matrix4.fromRotationTranslation(Cesium.Matrix3.fromQuaternion(q), center),
+  });
+}
+
+/** Draw the alignment (rails, twin tunnel bores, viaduct deck + piers) and the stations. */
 export function drawLine(viewer: Cesium.Viewer, line: LineData, geo: Geometry) {
   const color = Cesium.Color.fromCssColorString(line.color);
   const dir: Direction = line.directions['0'];
-  const pos = geo.positions['0'];
   const ground = geo.ground['0'];
   const ds = new Cesium.CustomDataSource('line-' + line.id);
   viewer.dataSources.add(ds);
+  const railColor = Cesium.Color.fromCssColorString('#2c8a5a');
 
-  for (const [kind, from, to] of dir.kinds) {
-    const slice = pos.slice(Math.max(0, from - 1), to + 2);
-    ds.entities.add({
-      id: 'track:' + kind + ':' + from,
-      polyline: {
-        positions: slice,
-        width: 5,
-        arcType: Cesium.ArcType.NONE,
-        material: new Cesium.PolylineOutlineMaterialProperty({ color, outlineColor: Cesium.Color.WHITE.withAlpha(0.9), outlineWidth: 1.2 }),
-        // Seen through the ground or buildings: a dashed line, so the tunnel is always readable.
-        depthFailMaterial: new Cesium.PolylineDashMaterialProperty({ color: color.brighten(0.35, new Cesium.Color()), dashLength: 18 }),
-      },
-    });
-    if (kind === 'tunnel' || kind === 'cutting') {
+  // Rails: one thin line per track, depth-tested like everything else. Only tunnels get a faint dashed
+  // "seen through the ground" style, so the underground route stays legible without floating on the map.
+  for (const d of Object.values(line.directions)) {
+    const pos = geo.positions[d.directionId];
+    for (const [kind, from, to] of d.kinds) {
+      const slice = pos.slice(Math.max(0, from - 1), to + 2).map((p) => offsetUp(p, 0.1));
+      const under = kind === 'tunnel' || kind === 'cutting';
       ds.entities.add({
-        id: 'tube:' + from,
-        polylineVolume: {
-          positions: slice.map((p) => offsetUp(p, 2.6)),
-          shape: circle(3.4, 14),
-          cornerType: Cesium.CornerType.ROUNDED,
-          material: Cesium.Color.fromCssColorString('#9fb3ad').withAlpha(0.28),
+        id: 'track:' + d.directionId + ':' + kind + ':' + from,
+        polyline: {
+          positions: slice,
+          width: under ? 2 : 2.5,
+          arcType: Cesium.ArcType.NONE,
+          material: under ? new Cesium.PolylineDashMaterialProperty({ color: railColor.withAlpha(0.8), dashLength: 14 }) : railColor,
+          depthFailMaterial: under ? new Cesium.PolylineDashMaterialProperty({ color: railColor.brighten(0.3, new Cesium.Color()).withAlpha(0.4), dashLength: 14 }) : undefined,
         },
       });
+      if (under) {
+        ds.entities.add({
+          id: 'tube:' + d.directionId + ':' + from,
+          polylineVolume: {
+            positions: slice.map((p) => offsetUp(p, 2.2)),
+            shape: circle(2.75, 16),
+            cornerType: Cesium.CornerType.ROUNDED,
+            material: Cesium.Color.fromCssColorString('#a9bdb6').withAlpha(0.22),
+          },
+        });
+      }
     }
   }
 
-  // Viaduct: one batched primitive for deck walls + piers (thousands of instances, one draw call each).
+  // Viaduct: a U-shaped box-girder deck (with parapets) swept along the centreline, plus piers with
+  // pier caps, each batched into a single Primitive.
   const deck: Cesium.GeometryInstance[] = [];
   const piers: Cesium.GeometryInstance[] = [];
+  const caps: Cesium.GeometryInstance[] = [];
+  const deckShape = [[-4.9, -2.3], [4.9, -2.3], [4.9, 0.55], [4.65, 0.55], [4.65, -0.2], [-4.65, -0.2], [-4.65, 0.55], [-4.9, 0.55]]
+    .map(([x, y]) => new Cesium.Cartesian2(x, y));
+  const DECK_MID = (-2.3 + 0.55) / 2;
   for (const [kind, from, to] of dir.kinds) {
     if (kind !== 'elevated') continue;
     const idx: number[] = [];
-    for (let i = from; i <= to; i++) idx.push(i);
-    const deckPos = idx.map((i) => Cesium.Cartesian3.fromDegrees(dir.path[i][0], dir.path[i][1], 0));
+    for (let i = Math.max(0, from - 1); i <= Math.min(dir.path.length - 1, to + 1); i++) idx.push(i);
     deck.push(new Cesium.GeometryInstance({
-      geometry: new Cesium.WallGeometry({
-        positions: deckPos,
-        maximumHeights: idx.map((i) => ground[i] + dir.path[i][2] - 0.3),
-        minimumHeights: idx.map((i) => ground[i] + dir.path[i][2] - 2.8),
+      geometry: new Cesium.PolylineVolumeGeometry({
+        // PolylineVolumeGeometry centres the shape's bounding box on the line, so shift the line instead.
+        polylinePositions: idx.map((i) => offsetUp(geo.centre[i], DECK_MID)),
+        shapePositions: deckShape,
+        cornerType: Cesium.CornerType.MITERED,
+        vertexFormat: Cesium.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat,
       }),
     }));
     let last = -Infinity;
     for (const i of idx) {
       const h = dir.path[i][2];
-      if (dir.path[i][3] - last < 36 || h < 4) continue;
+      if (dir.path[i][3] - last < 34 || h < 6) continue;
       last = dir.path[i][3];
-      const len = h - 2.8;
+      const len = h - 3.6;
       piers.push(new Cesium.GeometryInstance({
-        geometry: new Cesium.CylinderGeometry({ length: len, topRadius: 1.1, bottomRadius: 1.3, slices: 10 }),
+        geometry: new Cesium.CylinderGeometry({ length: len, topRadius: 1.15, bottomRadius: 1.35, slices: 14, vertexFormat: Cesium.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat }),
         modelMatrix: Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(dir.path[i][0], dir.path[i][1], ground[i] + len / 2)),
       }));
+      caps.push(orientedBox(offsetUp(geo.centre[i], -2.95), geo.orientations['0'][i], new Cesium.Cartesian3(2.4, 7.2, 1.3)));
     }
   }
-  const concrete = (alpha: number) => new Cesium.MaterialAppearance({
-    material: Cesium.Material.fromType('Color', { color: Cesium.Color.fromCssColorString('#cfd5d2').withAlpha(alpha) }),
-    faceForward: true,
-    translucent: alpha < 1,
-  });
-  if (deck.length) viewer.scene.primitives.add(new Cesium.Primitive({ geometryInstances: deck, appearance: concrete(0.95), asynchronous: true }));
-  if (piers.length) viewer.scene.primitives.add(new Cesium.Primitive({ geometryInstances: piers, appearance: concrete(1), asynchronous: true }));
+  const concrete = new Cesium.MaterialAppearance({ material: Cesium.Material.fromType('Color', { color: CONCRETE }), faceForward: true, translucent: false });
+  if (deck.length) viewer.scene.primitives.add(new Cesium.Primitive({ geometryInstances: deck, appearance: concrete, asynchronous: true }));
+  if (piers.length) viewer.scene.primitives.add(new Cesium.Primitive({ geometryInstances: [...piers, ...caps], appearance: concrete, asynchronous: true }));
 
   for (const s of line.stations) addStation(ds, line, dir, geo, s, color);
   return ds;
@@ -136,46 +168,36 @@ function addStation(ds: Cesium.CustomDataSource, line: LineData, dir: Direction,
   const g = geo.stationGround[s.id] ?? 0;
   const i = dir.stops.find((x) => x.stopId === s.id)?.i ?? 0;
   const q = geo.orientations['0'][i];
+  const rail = geo.centre[i];
   const under = s.kind === 'underground';
-  // Box spans from just under the rail to a roof above it.
-  const bottom = g + s.height - (under ? 5 : 3);
-  const top = g + s.height + (under ? 7 : 9);
-  const center = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, (bottom + top) / 2);
-  ds.entities.add({
-    id: 'station:' + s.id,
-    name: s.name,
-    position: center,
-    orientation: q,
-    box: {
-      dimensions: new Cesium.Cartesian3(under ? 160 : 140, 24, top - bottom),
-      material: (under ? Cesium.Color.fromCssColorString('#f3efe6').withAlpha(0.55) : Cesium.Color.fromCssColorString('#f3efe6').withAlpha(0.6)),
-      outline: true,
-      outlineColor: color,
-    },
-  });
-  const labelHeight = under ? g + 22 : top + 14;
+  const add = (id: string, center: Cesium.Cartesian3, dims: Cesium.Cartesian3, material: Cesium.Color, orientation = q) =>
+    ds.entities.add({ id: id + ':' + s.id, name: s.name, position: center, orientation, box: { dimensions: dims, material } });
   if (under) {
-    // Shaft marker from street level down to the platform.
+    // Platform cavern (visible in see-through mode) + a street-level entrance kiosk.
+    add('station', offsetUp(rail, 2.5), new Cesium.Cartesian3(150, 18, 9), Cesium.Color.fromCssColorString('#f3efe6').withAlpha(0.35));
+    add('entrance', Cesium.Cartesian3.fromDegrees(s.gtfs.lon, s.gtfs.lat, g + 2.2), new Cesium.Cartesian3(9, 6, 4.4), color,
+      Cesium.Transforms.headingPitchRollQuaternion(Cesium.Cartesian3.fromDegrees(s.gtfs.lon, s.gtfs.lat, g), new Cesium.HeadingPitchRoll(0, 0, 0)));
     ds.entities.add({
       id: 'shaft:' + s.id,
       polyline: {
-        positions: [Cesium.Cartesian3.fromDegrees(s.lon, s.lat, g + 20), Cesium.Cartesian3.fromDegrees(s.lon, s.lat, top)],
-        width: 2,
-        material: new Cesium.PolylineDashMaterialProperty({ color: color.withAlpha(0.9), dashLength: 8 }),
-        depthFailMaterial: new Cesium.PolylineDashMaterialProperty({ color: color.withAlpha(0.6), dashLength: 8 }),
+        positions: [Cesium.Cartesian3.fromDegrees(s.lon, s.lat, g), offsetUp(rail, 7)],
+        width: 1.5,
+        material: new Cesium.PolylineDashMaterialProperty({ color: color.withAlpha(0.7), dashLength: 8 }),
+        depthFailMaterial: new Cesium.PolylineDashMaterialProperty({ color: color.withAlpha(0.35), dashLength: 8 }),
       },
     });
+  } else {
+    // Elevated station: wider deck, two side platforms, a light roof with a green fascia.
+    add('station', offsetUp(rail, -1.2), new Cesium.Cartesian3(140, 17, 2.2), CONCRETE);
+    for (const side of [-1, 1]) add('platform' + side, offsetUp(lateral(rail, q, side * 5.6), 0.55), new Cesium.Cartesian3(132, 3.4, 1.1), Cesium.Color.fromCssColorString('#dfe3e0'));
+    add('roof', offsetUp(rail, 7.6), new Cesium.Cartesian3(140, 17.5, 0.5), Cesium.Color.fromCssColorString('#f4f6f5').withAlpha(0.93));
+    for (const side of [-1, 1]) add('fascia' + side, offsetUp(lateral(rail, q, side * 8.8), 7.3), new Cesium.Cartesian3(140, 0.15, 1.0), color);
   }
+  const labelPos = under ? Cesium.Cartesian3.fromDegrees(s.lon, s.lat, g + 18) : offsetUp(rail, 16);
   ds.entities.add({
     id: 'label:' + s.id,
-    position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, labelHeight),
-    point: {
-      pixelSize: 9,
-      color: Cesium.Color.WHITE,
-      outlineColor: color,
-      outlineWidth: 3,
-      disableDepthTestDistance: Number.POSITIVE_INFINITY,
-    },
+    position: labelPos,
+    point: { pixelSize: 7, color: Cesium.Color.WHITE, outlineColor: color, outlineWidth: 2.5, disableDepthTestDistance: 4000 },
     label: {
       text: s.name + '  ' + s.id,
       font: '600 13px "Inter", system-ui, sans-serif',
@@ -183,11 +205,12 @@ function addStation(ds: Cesium.CustomDataSource, line: LineData, dir: Direction,
       outlineColor: Cesium.Color.fromCssColorString('#0b1210'),
       outlineWidth: 4,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-      pixelOffset: new Cesium.Cartesian2(10, -2),
+      pixelOffset: new Cesium.Cartesian2(9, -2),
       horizontalOrigin: Cesium.HorizontalOrigin.LEFT,
-      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      // Readable up close even behind buildings; depth-tested (hidden by hills) from further away.
+      disableDepthTestDistance: 4000,
       distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, s.id === line.commute.from || s.id === line.commute.to || s.order === 0 || s.order === line.stations.length - 1 ? 80000 : 16000),
-      scaleByDistance: new Cesium.NearFarScalar(1500, 1, 30000, 0.75),
+      scaleByDistance: new Cesium.NearFarScalar(800, 1, 30000, 0.7),
     },
   });
 }

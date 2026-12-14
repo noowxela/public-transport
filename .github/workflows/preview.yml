@@ -1,0 +1,33 @@
+name: PR preview
+# Builds a pull request (same-repo branches only, so the ion token secret is available) and publishes it to
+# gh-pages under /preview/pr-<number>/ next to the main site. The next main deploy (force_orphan) clears it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          BASE: /public-transport/preview/pr-${{ github.event.pull_request.number }}/
+          VITE_CESIUM_ION_TOKEN: ${{ secrets.CESIUM_ION_TOKEN }}
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          destination_dir: preview/pr-${{ github.event.pull_request.number }}
+          keep_files: true
+      - run: echo "Preview https://noowxela.github.io/public-transport/preview/pr-${{ github.event.pull_request.number }}/" >> "$GITHUB_STEP_SUMMARY"

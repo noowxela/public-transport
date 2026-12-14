@@ -4,7 +4,8 @@ import type { LineData } from './lib/types';
 import { formatMyt, mytDate, nextDepartures, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
 import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, type ViewerSetup } from './cesium/viewer';
 import { buildGeometry, drawLine, KIND_LABEL } from './cesium/lineLayer';
-import { TrainManager } from './cesium/trains';
+import { TrainManager, tripIdFromEntityId } from './cesium/trains';
+import { CameraFollow } from './cesium/follow';
 import { CommuteReplay, type CommuteStatus } from './cesium/commute';
 import { Attribution } from './components/Attribution';
 
@@ -34,6 +35,8 @@ export default function App() {
   const setupRef = useRef<ViewerSetup | null>(null);
   const trainsRef = useRef<TrainManager | null>(null);
   const replayRef = useRef<CommuteReplay | null>(null);
+  const followRef = useRef<CameraFollow | null>(null);
+  const [followTrip, setFollowTrip] = useState<string | null>(null);
   const [line, setLine] = useState<LineData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -62,7 +65,7 @@ export default function App() {
         const setup = await createViewer(container.current, credits.current, token);
         if (cancelled) { setup.viewer.destroy(); return; }
         setupRef.current = setup;
-        destroy = () => { trainsRef.current?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        destroy = () => { followRef.current?.destroy(); trainsRef.current?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
         setHasIon(setup.hasIon);
         setup.warnings.forEach(addNotice);
         if (!setup.hasIon) addNotice('No Cesium ion token: showing a flat 2D map without terrain or 3D buildings. Set VITE_CESIUM_ION_TOKEN to enable Cesium World Terrain + OSM Buildings.');
@@ -76,17 +79,21 @@ export default function App() {
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
         drawLine(viewer, data, geo);
-        const trains = new TrainManager(viewer, data, geo);
+        const trains = new TrainManager(viewer, data, geo, import.meta.env.BASE_URL + 'models/');
         trains.update(start.ms, true);
         trainsRef.current = trains;
-        const replay = new CommuteReplay(viewer, data, trains);
+        const follow = new CameraFollow(viewer, trains);
+        follow.onChange = () => setFollowTrip(follow.tripId);
+        followRef.current = follow;
+        const replay = new CommuteReplay(viewer, data, trains, follow);
         replay.onEnd = () => setPlaying(false);
         replayRef.current = replay;
         viewer.screenSpaceEventHandler.setInputAction((e: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
           const picked = viewer.scene.pick(e.position);
           const id: string | undefined = picked?.id instanceof Cesium.Entity ? picked.id.id : undefined;
-          if (id?.startsWith('station:') || id?.startsWith('label:')) setSelection({ type: 'station', id: id.split(':')[1] });
-          else if (id?.startsWith('train:')) setSelection({ type: 'train', tripId: id.slice(6) });
+          const tripId = id ? tripIdFromEntityId(id) : null;
+          if (id && /^(station|label|roof|platform-?1|fascia-?1|entrance|shaft):/.test(id)) setSelection({ type: 'station', id: id.split(':').pop()! });
+          else if (tripId) setSelection({ type: 'train', tripId });
           else setSelection(null);
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
         if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium } });
@@ -145,7 +152,8 @@ export default function App() {
   };
   const startCommuteRef = useRef(startCommute);
   startCommuteRef.current = startCommute;
-  function stopCommute() { if (replayRef.current?.status.state !== 'idle') replayRef.current?.stop(); setCommute({ state: 'idle' }); }
+  function stopCommute() { if (replayRef.current?.status.state !== 'idle') replayRef.current?.stop(); followRef.current?.release(); setCommute({ state: 'idle' }); }
+  const toggleCommuteFollow = () => { if (commute.following) followRef.current?.release(); else replayRef.current?.refollow(); };
 
   const service = useMemo(() => (line && clockMs ? servicesOn(line, mytDate(clockMs)) : null), [line, clockMs]);
   useEffect(() => {
@@ -180,6 +188,7 @@ export default function App() {
             <span>See-through ground (underground view)</span>
           </label>
         </div>
+        <p className="hint">Drag to move the map · scroll or pinch to zoom · right-drag / Ctrl+drag (two fingers) to tilt and rotate</p>
         <ul className="legend">
           <li><i className="sw solid" style={{ background: line?.color }} /> Viaduct (~14 m)</li>
           <li><i className="sw dash" style={{ borderColor: line?.color }} /> Tunnel (~22–28 m deep, approx.)</li>
@@ -200,11 +209,20 @@ export default function App() {
       )}
 
       {commute.state !== 'idle' && commute.trip && line && (
-        <CommuteHud status={commute} onExit={stopCommute} onReplay={startCommute} departLabel={formatMyt(commute.trip.departMs)} />
+        <CommuteHud status={commute} onExit={stopCommute} onReplay={startCommute} onToggleFollow={toggleCommuteFollow} departLabel={formatMyt(commute.trip.departMs)} />
+      )}
+
+      {followTrip && commute.state === 'idle' && line && (
+        <div className="panel followchip" role="status">
+          <span className="dot live" /> Following train {line.directions[followTrip.split('-')[0]]?.headsign.replace('From ', '').replace(' to ', ' → ')}
+          <span className="muted">· scroll to zoom, right/Ctrl-drag to orbit, drag to leave</span>
+          <button onClick={() => followRef.current?.release()}>Stop following</button>
+        </div>
       )}
 
       {selection && line && (
         <InfoPanel line={line} selection={selection} clockMs={clockMs} trains={trainsRef.current} onClose={() => setSelection(null)}
+          following={followTrip} onFollow={(id) => { if (followTrip === id) followRef.current?.release(); else { if (replayRef.current?.status.state !== 'idle') { replayRef.current?.stop(); setCommute({ state: 'idle' }); } followRef.current?.follow(id, { pitchDeg: -20, range: 220 }); } }}
           onFly={(lon, lat, h) => { stopCommute(); viewer()?.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat - 0.006, Math.max(500, h + 600)), orientation: { heading: 0, pitch: Cesium.Math.toRadians(-40), roll: 0 }, duration: 1.6 }); }} />
       )}
 
@@ -231,7 +249,7 @@ export default function App() {
   );
 }
 
-function CommuteHud({ status, onExit, onReplay, departLabel }: { status: CommuteStatus; onExit: () => void; onReplay: () => void; departLabel: string }) {
+function CommuteHud({ status, onExit, onReplay, onToggleFollow, departLabel }: { status: CommuteStatus; onExit: () => void; onReplay: () => void; onToggleFollow: () => void; departLabel: string }) {
   const pct = status.totalS ? Math.min(100, ((status.elapsedS ?? 0) / status.totalS) * 100) : 0;
   const h = status.heightM ?? 0;
   const where = h < -2 ? 'In tunnel · ' + Math.round(-h) + ' m below street (approx.)' : h > 2 ? 'On viaduct · ' + Math.round(h) + ' m above street (approx.)' : 'Portal ramp · near street level';
@@ -250,6 +268,12 @@ function CommuteHud({ status, onExit, onReplay, departLabel }: { status: Commute
       )}
       <div className="progress"><div style={{ width: pct + '%' }} /></div>
       <div className="row between"><span>{mmss(status.elapsedS ?? 0)}</span><span>{mmss(status.totalS ?? 0)}</span></div>
+      {status.state === 'playing' && (
+        <div className="row follow">
+          <button className={status.following ? 'on' : ''} onClick={onToggleFollow} aria-pressed={!!status.following}>{status.following ? '◉ Following train · stop' : '○ Follow train'}</button>
+        </div>
+      )}
+      {status.state === 'playing' && <p className="muted small">{status.following ? 'Scroll/pinch to zoom, right-drag or Ctrl+drag to orbit. Drag the map to look around on your own.' : 'Free camera: the replay keeps running.'}</p>}
       <div className="row">
         <button onClick={onReplay}>↺ Replay (next train)</button>
         <button onClick={onExit}>Exit</button>
@@ -258,8 +282,9 @@ function CommuteHud({ status, onExit, onReplay, departLabel }: { status: Commute
   );
 }
 
-function InfoPanel({ line, selection, clockMs, trains, onClose, onFly }: {
+function InfoPanel({ line, selection, clockMs, trains, onClose, onFly, following, onFollow }: {
   line: LineData; selection: NonNullable<Selection>; clockMs: number; trains: TrainManager | null; onClose: () => void; onFly: (lon: number, lat: number, h: number) => void;
+  following: string | null; onFollow: (tripId: string) => void;
 }) {
   if (selection.type === 'station') {
     const s = line.stations.find((x) => x.id === selection.id);
@@ -297,6 +322,8 @@ function InfoPanel({ line, selection, clockMs, trains, onClose, onFly }: {
       <h2>{dir.headsign.replace('From ', '').replace(' to ', ' → ')}</h2>
       <p>{at ? 'Stopped at ' + at.name : 'Next stop ' + (next?.name ?? '—')} · {Math.round(p.speedKmh)} km/h</p>
       <p className="muted">{KIND_LABEL[kindAt(dir, p.index)]} · {(p.d / 1000).toFixed(1)} of {(dir.lengthM / 1000).toFixed(1)} km</p>
+      <p className="muted">4-car Siemens Inspiro-style set · ~90 m</p>
+      <button onClick={() => onFollow(trip.id)}>{following === trip.id ? 'Stop following' : 'Follow this train'}</button>
     </aside>
   );
 }
