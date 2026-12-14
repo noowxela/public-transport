@@ -54,9 +54,9 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
   if (hasIon) {
     try {
       viewer.imageryLayers.add(Cesium.ImageryLayer.fromWorldImagery({}));
-      scene.setTerrain(Cesium.Terrain.fromWorldTerrain());
-      buildings = await Cesium.createOsmBuildingsAsync();
-      scene.primitives.add(buildings);
+      // Await the terrain provider before anything samples heights. (scene.setTerrain() resolves later, so
+      // the first version sampled the ellipsoid and the whole line ended up ~30-90 m under the KL terrain.)
+      scene.terrainProvider = await Cesium.createWorldTerrainAsync();
     } catch (err) {
       console.warn('Cesium ion assets failed to load', err);
       warnings.push('Cesium ion assets could not be loaded (check the token and its allowed URLs). Falling back to a flat map.');
@@ -64,9 +64,33 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
       addOsmTiles();
       scene.terrainProvider = new Cesium.EllipsoidTerrainProvider();
     }
+    if (scene.terrainProvider instanceof Cesium.CesiumTerrainProvider) {
+      try {
+        buildings = await Cesium.createOsmBuildingsAsync();
+        scene.primitives.add(buildings);
+      } catch (err) {
+        console.warn('OSM Buildings failed to load', err);
+        warnings.push('Cesium OSM Buildings could not be loaded; showing terrain and imagery only.');
+      }
+    }
   } else {
     addOsmTiles();
   }
+  // A fixed, late-morning light (from the south-east, high) so trains and buildings look the same at any
+  // simulated hour instead of going black at night.
+  const centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12);
+  const enu = Cesium.Transforms.eastNorthUpToFixedFrame(centre);
+  const dirLocal = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(-0.45, 0.35, -0.82), new Cesium.Cartesian3());
+  scene.light = new Cesium.DirectionalLight({
+    direction: Cesium.Matrix4.multiplyByPointAsVector(enu, dirLocal, new Cesium.Cartesian3()),
+    intensity: 2.2,
+  });
+  // In see-through mode the camera may go under the street; keep it from sinking out of sight.
+  scene.preRender.addEventListener(() => {
+    if (!scene.globe.translucency.enabled || !Cesium.Matrix4.equals(viewer.camera.transform, Cesium.Matrix4.IDENTITY)) return;
+    const c = viewer.camera.positionCartographic;
+    if (c.height < -120) viewer.camera.position = Cesium.Cartesian3.fromRadians(c.longitude, c.latitude, -120);
+  });
   return { viewer, hasIon, buildings, warnings };
 }
 
