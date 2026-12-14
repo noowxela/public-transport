@@ -1,0 +1,33 @@
+{
+  "name": "public-transport",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "3D visualizations of Malaysian public transport with CesiumJS",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "data": "node scripts/build-data.mjs kajang",
+    "data:osm": "node scripts/fetch-osm.mjs kajang",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cesium": "^1.148.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "fflate": "^0.8.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vite-plugin-static-copy": "^4.1.1",
+    "vitest": "^5.1.2"
+  }
+}

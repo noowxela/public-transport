@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Cesium from 'cesium';
+import type { LineData } from './lib/types';
+import { formatMyt, mytDate, nextDepartures, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
+import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, type ViewerSetup } from './cesium/viewer';
+import { buildGeometry, drawLine, KIND_LABEL } from './cesium/lineLayer';
+import { TrainManager } from './cesium/trains';
+import { CommuteReplay, type CommuteStatus } from './cesium/commute';
+import { Attribution } from './components/Attribution';
+
+type Selection = { type: 'station'; id: string } | { type: 'train'; tripId: string } | null;
+
+const SPEEDS = [1, 10, 60, 300];
+const params = new URLSearchParams(location.search);
+
+/** Parse ?t=YYYY-MM-DDTHH:MM as Malaysia time. */
+function initialTime(): { ms: number; note?: string } {
+  const t = params.get('t');
+  if (t && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)) {
+    const ms = Date.parse(t.slice(0, 16) + ':00Z') - MYT_OFFSET_MS;
+    if (!Number.isNaN(ms)) return { ms };
+  }
+  const now = Date.now();
+  const hhmm = formatMyt(now);
+  if (hhmm >= '00:30' && hhmm < '06:00') {
+    return { ms: serviceDayStart(mytDate(now)) + 8 * 3600 * 1000, note: 'No trains run between 00:30 and 06:00, so the clock starts at 08:00 MYT.' };
+  }
+  return { ms: now };
+}
+
+export default function App() {
+  const container = useRef<HTMLDivElement>(null);
+  const credits = useRef<HTMLDivElement>(null);
+  const setupRef = useRef<ViewerSetup | null>(null);
+  const trainsRef = useRef<TrainManager | null>(null);
+  const replayRef = useRef<CommuteReplay | null>(null);
+  const [line, setLine] = useState<LineData | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [notices, setNotices] = useState<string[]>([]);
+  const [hasIon, setHasIon] = useState(false);
+  const [clockMs, setClockMs] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState(Number(params.get('speed')) || 10);
+  const [underground, setUndergroundState] = useState(false);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [commute, setCommute] = useState<CommuteStatus>({ state: 'idle' });
+
+  const addNotice = useCallback((n: string) => setNotices((xs) => (xs.includes(n) ? xs : [...xs, n])), []);
+
+  // Boot: viewer, data, geometry, trains.
+  useEffect(() => {
+    let cancelled = false;
+    let destroy = () => {};
+    (async () => {
+      try {
+        const token = (import.meta.env.VITE_CESIUM_ION_TOKEN as string | undefined)?.trim() || undefined;
+        const res = await fetch(import.meta.env.BASE_URL + 'data/lines/kajang/line.json');
+        if (!res.ok) throw new Error('Could not load line data (HTTP ' + res.status + ')');
+        const data = (await res.json()) as LineData;
+        if (cancelled || !container.current || !credits.current) return;
+        const setup = await createViewer(container.current, credits.current, token);
+        if (cancelled) { setup.viewer.destroy(); return; }
+        setupRef.current = setup;
+        destroy = () => { trainsRef.current?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        setHasIon(setup.hasIon);
+        setup.warnings.forEach(addNotice);
+        if (!setup.hasIon) addNotice('No Cesium ion token: showing a flat 2D map without terrain or 3D buildings. Set VITE_CESIUM_ION_TOKEN to enable Cesium World Terrain + OSM Buildings.');
+        const { viewer } = setup;
+        const start = initialTime();
+        if (start.note) addNotice(start.note);
+        viewer.clock.clockStep = Cesium.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
+        viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(start.ms));
+        viewer.clock.multiplier = speed;
+        viewer.camera.setView(params.get('view') === 'underground' ? UNDERGROUND_VIEW : OVERVIEW);
+        const geo = await buildGeometry(viewer, data);
+        if (cancelled) return;
+        drawLine(viewer, data, geo);
+        const trains = new TrainManager(viewer, data, geo);
+        trains.update(start.ms, true);
+        trainsRef.current = trains;
+        const replay = new CommuteReplay(viewer, data, trains);
+        replay.onEnd = () => setPlaying(false);
+        replayRef.current = replay;
+        viewer.screenSpaceEventHandler.setInputAction((e: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
+          const picked = viewer.scene.pick(e.position);
+          const id: string | undefined = picked?.id instanceof Cesium.Entity ? picked.id.id : undefined;
+          if (id?.startsWith('station:') || id?.startsWith('label:')) setSelection({ type: 'station', id: id.split(':')[1] });
+          else if (id?.startsWith('train:')) setSelection({ type: 'train', tripId: id.slice(6) });
+          else setSelection(null);
+        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium } });
+        setLine(data);
+        setStatus('ready');
+        if (params.get('view') === 'underground') { setUnderground(setup, true); setUndergroundState(true); }
+        if (params.get('commute') === '1') startCommuteRef.current?.();
+      } catch (err) {
+        console.warn(err);
+        if (!cancelled) { setError(err instanceof Error ? err.message : String(err)); setStatus('error'); }
+      }
+    })();
+    return () => { cancelled = true; destroy(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // UI clock (4 Hz) mirrors the Cesium clock.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const v = setupRef.current?.viewer;
+      if (!v || v.isDestroyed()) return;
+      setClockMs(Cesium.JulianDate.toDate(v.clock.currentTime).getTime());
+      setPlaying(v.clock.shouldAnimate);
+      if (replayRef.current) setCommute({ ...replayRef.current.status });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const viewer = () => setupRef.current?.viewer;
+
+  const setTime = (ms: number) => {
+    const v = viewer(); if (!v) return;
+    v.clock.currentTime = Cesium.JulianDate.fromDate(new Date(ms));
+    trainsRef.current?.update(ms);
+    setClockMs(ms);
+  };
+  const togglePlay = () => { const v = viewer(); if (v) { v.clock.shouldAnimate = !v.clock.shouldAnimate; setPlaying(v.clock.shouldAnimate); } };
+  const changeSpeed = (s: number) => { setSpeed(s); const v = viewer(); if (v) v.clock.multiplier = s; };
+  const goNow = () => { stopCommute(); setTime(Date.now()); changeSpeed(1); const v = viewer(); if (v) v.clock.shouldAnimate = true; };
+  const toggleUnderground = () => { const s = setupRef.current; if (!s) return; setUnderground(s, !underground); setUndergroundState(!underground); };
+  const fly = (view: typeof OVERVIEW, ug: boolean) => {
+    stopCommute();
+    const s = setupRef.current; if (!s) return;
+    setUnderground(s, ug); setUndergroundState(ug);
+    s.viewer.camera.flyTo({ ...view, duration: 2 });
+  };
+
+  const startCommute = () => {
+    const s = setupRef.current; const r = replayRef.current; if (!s || !r) return;
+    setUnderground(s, true); setUndergroundState(true);
+    setSelection(null);
+    const now = Cesium.JulianDate.toDate(s.viewer.clock.currentTime).getTime();
+    const trip = r.start(now, 1);
+    if (!trip) addNotice('No commute train found in the next few days of the timetable.');
+    else { setSpeed(1); setPlaying(true); }
+  };
+  const startCommuteRef = useRef(startCommute);
+  startCommuteRef.current = startCommute;
+  function stopCommute() { if (replayRef.current?.status.state !== 'idle') replayRef.current?.stop(); setCommute({ state: 'idle' }); }
+
+  const service = useMemo(() => (line && clockMs ? servicesOn(line, mytDate(clockMs)) : null), [line, clockMs]);
+  useEffect(() => {
+    if (line && service?.expired) addNotice('The GTFS calendar ended on ' + line.service.feedEnd + '. Showing the usual weekday/weekend pattern; re-download the feed from data.gov.my.');
+  }, [line, service?.expired, addNotice]);
+
+  const activeCount = useMemo(() => trainsRef.current?.activeTrips.filter((t) => clockMs >= t.startMs && clockMs <= t.endMs).length ?? 0, [clockMs]);
+
+  const dayStart = clockMs ? serviceDayStart(mytDate(clockMs)) : 0;
+  const minuteOfDay = clockMs ? Math.round((clockMs - dayStart) / 60000) : 0;
+
+  return (
+    <div className="app">
+      <div ref={container} className="globe" />
+
+      {status === 'loading' && <div className="loading"><div className="spinner" /> Loading MRT Kajang Line…</div>}
+      {status === 'error' && <div className="loading error">Something went wrong: {error}</div>}
+
+      <header className="panel brand">
+        <div className="eyebrow"><span className="dot" style={{ background: line?.color ?? '#047940' }} /> {line?.code ?? 'KGL'} · Klang Valley MRT</div>
+        <h1>MRT Kajang Line <span className="zh">加影线</span></h1>
+        {line && <p className="stats">{line.stats.lengthKm} km · {line.stats.stations} stations · {line.stats.undergroundKm} km underground</p>}
+        <div className="badge" title="Positions are simulated from the published GTFS timetable (frequencies), not live train data.">Schedule-simulated from GTFS · not realtime</div>
+        <div className="actions">
+          <button className="primary" onClick={startCommute} disabled={status !== 'ready'}>▶ My commute: Muzium Negara → Semantan</button>
+          <div className="row">
+            <button onClick={() => fly(OVERVIEW, false)} disabled={status !== 'ready'}>Overview</button>
+            <button onClick={() => fly(UNDERGROUND_VIEW, true)} disabled={status !== 'ready'}>Underground section</button>
+          </div>
+          <label className="toggle">
+            <input type="checkbox" checked={underground} onChange={toggleUnderground} disabled={status !== 'ready'} />
+            <span>See-through ground (underground view)</span>
+          </label>
+        </div>
+        <ul className="legend">
+          <li><i className="sw solid" style={{ background: line?.color }} /> Viaduct (~14 m)</li>
+          <li><i className="sw dash" style={{ borderColor: line?.color }} /> Tunnel (~22–28 m deep, approx.)</li>
+          <li><i className="sw station" /> Station</li>
+          <li><i className="sw train" /> Train</li>
+        </ul>
+      </header>
+
+      {notices.length > 0 && (
+        <div className="notices">
+          {notices.map((n) => (
+            <div key={n} className="notice" role="status">
+              <span>{n}</span>
+              <button aria-label="Dismiss" onClick={() => setNotices((xs) => xs.filter((x) => x !== n))}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {commute.state !== 'idle' && commute.trip && line && (
+        <CommuteHud status={commute} onExit={stopCommute} onReplay={startCommute} departLabel={formatMyt(commute.trip.departMs)} />
+      )}
+
+      {selection && line && (
+        <InfoPanel line={line} selection={selection} clockMs={clockMs} trains={trainsRef.current} onClose={() => setSelection(null)}
+          onFly={(lon, lat, h) => { stopCommute(); viewer()?.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat - 0.006, Math.max(500, h + 600)), orientation: { heading: 0, pitch: Cesium.Math.toRadians(-40), roll: 0 }, duration: 1.6 }); }} />
+      )}
+
+      <footer className="panel timebar">
+        <button className="icon" onClick={togglePlay} disabled={status !== 'ready'} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+        <div className="clock">
+          <strong>{clockMs ? formatMyt(clockMs, true) : '--:--:--'}</strong>
+          <span>MYT · {clockMs ? mytDate(clockMs) : ''}</span>
+        </div>
+        <input className="slider" type="range" min={330} max={1530} step={1} value={Math.min(1530, Math.max(330, minuteOfDay))}
+          onChange={(e) => { stopCommute(); setTime(dayStart + Number(e.target.value) * 60000); }} disabled={status !== 'ready'} aria-label="Time of day" />
+        <input type="date" value={clockMs ? mytDate(clockMs) : ''} disabled={status !== 'ready'} aria-label="Service date"
+          onChange={(e) => { if (!e.target.value) return; stopCommute(); setTime(serviceDayStart(e.target.value) + minuteOfDay * 60000); }} />
+        <div className="speeds" role="group" aria-label="Playback speed">
+          {SPEEDS.map((s) => <button key={s} className={s === speed ? 'on' : ''} onClick={() => changeSpeed(s)} disabled={status !== 'ready'}>{s}×</button>)}
+        </div>
+        <button onClick={goNow} disabled={status !== 'ready'}>Now (MYT)</button>
+        <span className="count">{activeCount} trains on the line</span>
+      </footer>
+
+      <Attribution line={line} hasIon={hasIon} />
+      <div ref={credits} className="cesium-credits" />
+    </div>
+  );
+}
+
+function CommuteHud({ status, onExit, onReplay, departLabel }: { status: CommuteStatus; onExit: () => void; onReplay: () => void; departLabel: string }) {
+  const pct = status.totalS ? Math.min(100, ((status.elapsedS ?? 0) / status.totalS) * 100) : 0;
+  const h = status.heightM ?? 0;
+  const where = h < -2 ? 'In tunnel · ' + Math.round(-h) + ' m below street (approx.)' : h > 2 ? 'On viaduct · ' + Math.round(h) + ' m above street (approx.)' : 'Portal ramp · near street level';
+  const mmss = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  return (
+    <div className="panel hud">
+      <div className="eyebrow">My commute · train dep. {departLabel} MYT</div>
+      <h2>Muzium Negara → Semantan</h2>
+      {status.state === 'arrived' ? (
+        <p className="big">Arrived at Semantan. Have a good day at work.</p>
+      ) : (
+        <>
+          <p className="big">{where}</p>
+          <p>{Math.round(status.speedKmh ?? 0)} km/h · next stop {status.nextStopName} · {KIND_LABEL[status.kind ?? 'elevated']}</p>
+        </>
+      )}
+      <div className="progress"><div style={{ width: pct + '%' }} /></div>
+      <div className="row between"><span>{mmss(status.elapsedS ?? 0)}</span><span>{mmss(status.totalS ?? 0)}</span></div>
+      <div className="row">
+        <button onClick={onReplay}>↺ Replay (next train)</button>
+        <button onClick={onExit}>Exit</button>
+      </div>
+    </div>
+  );
+}
+
+function InfoPanel({ line, selection, clockMs, trains, onClose, onFly }: {
+  line: LineData; selection: NonNullable<Selection>; clockMs: number; trains: TrainManager | null; onClose: () => void; onFly: (lon: number, lat: number, h: number) => void;
+}) {
+  if (selection.type === 'station') {
+    const s = line.stations.find((x) => x.id === selection.id);
+    if (!s) return null;
+    const deps = nextDepartures(line, s.id, clockMs, 3);
+    const byDir = Object.values(line.directions).map((d) => ({ d, times: deps.filter((x) => x.directionId === d.directionId) })).filter((x) => x.times.length);
+    return (
+      <aside className="panel info">
+        <button className="close" onClick={onClose} aria-label="Close">×</button>
+        <div className="eyebrow">{s.id} · station {s.order + 1} of {line.stations.length}</div>
+        <h2>{s.name}</h2>
+        <p>{s.kind === 'underground' ? 'Underground' : 'Elevated'} · platform ≈ {Math.abs(Math.round(s.height))} m {s.height < 0 ? 'below' : 'above'} street (approx.){s.gtfs.accessible ? ' · step-free (OKU)' : ''}</p>
+        <h3>Next departures (timetable)</h3>
+        {byDir.length === 0 && <p className="muted">No more trains today.</p>}
+        {byDir.map(({ d, times }) => (
+          <div key={d.directionId} className="deps">
+            <span className="muted">{d.headsign.replace('From ', '').replace(' to ', ' → ')}</span>
+            <span>{times.map((t) => formatMyt(t.ms)).join(' · ')}</span>
+          </div>
+        ))}
+        <button onClick={() => onFly(s.lon, s.lat, s.height)}>Fly to station</button>
+      </aside>
+    );
+  }
+  const trip = trains?.activeTrips.find((t) => t.id === selection.tripId);
+  if (!trip) return null;
+  const dir = line.directions[trip.directionId];
+  const p = progressAt(dir, (clockMs - trip.startMs) / 1000);
+  const next = line.stations.find((s) => s.id === dir.stops[p.nextStop]?.stopId);
+  const at = p.atStop >= 0 ? line.stations.find((s) => s.id === dir.stops[p.atStop].stopId) : null;
+  return (
+    <aside className="panel info">
+      <button className="close" onClick={onClose} aria-label="Close">×</button>
+      <div className="eyebrow">Scheduled train · started {formatMyt(trip.startMs)} MYT</div>
+      <h2>{dir.headsign.replace('From ', '').replace(' to ', ' → ')}</h2>
+      <p>{at ? 'Stopped at ' + at.name : 'Next stop ' + (next?.name ?? '—')} · {Math.round(p.speedKmh)} km/h</p>
+      <p className="muted">{KIND_LABEL[kindAt(dir, p.index)]} · {(p.d / 1000).toFixed(1)} of {(dir.lengthM / 1000).toFixed(1)} km</p>
+    </aside>
+  );
+}
