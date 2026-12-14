@@ -39,10 +39,9 @@ export class Environment {
     this.enu = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(LON, LAT));
     this.light = new Cesium.DirectionalLight({ direction: this.toWorld(MOON_ENU), intensity: 2.2, color: DAY });
     scene.light = this.light;
-    scene.globe.enableLighting = true;
-    scene.globe.dynamicAtmosphereLighting = true;
-    scene.globe.dynamicAtmosphereLightingFromSun = true;
-    scene.globe.lambertDiffuseMultiplier = 0.6;
+    // Imagery already has the sun baked in; terrain lambert shading only darkened it. Night dimming is done on
+    // the imagery layer instead (see tick).
+    scene.globe.enableLighting = false;
     scene.atmosphere.dynamicLighting = Cesium.DynamicAtmosphereLightingType.SUNLIGHT;
     if (scene.skyAtmosphere) scene.skyAtmosphere.perFragmentAtmosphere = true;
     scene.fog.enabled = true;

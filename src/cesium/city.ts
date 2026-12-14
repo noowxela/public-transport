@@ -42,10 +42,10 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   else if (shed) wall = pt_pick4(rnd, vec3(0.80, 0.83, 0.85), vec3(0.70, 0.75, 0.79), vec3(0.86, 0.85, 0.82), vec3(0.60, 0.67, 0.72));
   else if (btype == 5.0) wall = pt_pick4(rnd, vec3(0.94, 0.91, 0.84), vec3(0.90, 0.83, 0.70), vec3(0.95, 0.95, 0.93), vec3(0.84, 0.76, 0.64));
   else wall = pt_pick4(rnd, vec3(0.92, 0.91, 0.88), vec3(0.85, 0.83, 0.79), vec3(0.78, 0.78, 0.77), vec3(0.93, 0.87, 0.79));
-  vec3 glass = pt_pick4(rnd3, vec3(0.16, 0.25, 0.30), vec3(0.24, 0.30, 0.35), vec3(0.13, 0.21, 0.24), vec3(0.33, 0.39, 0.42));
+  vec3 glass = pt_pick4(rnd3, vec3(0.27, 0.37, 0.43), vec3(0.35, 0.41, 0.46), vec3(0.22, 0.32, 0.35), vec3(0.45, 0.51, 0.55));
 
   vec3 roof;
-  if (house) roof = pt_pick4(rnd2, vec3(0.60, 0.32, 0.23), vec3(0.49, 0.27, 0.21), vec3(0.35, 0.36, 0.39), vec3(0.66, 0.42, 0.30));
+  if (house) roof = rnd2 < 0.3 ? vec3(0.62, 0.38, 0.30) : (rnd2 < 0.48 ? vec3(0.52, 0.36, 0.30) : (rnd2 < 0.72 ? vec3(0.44, 0.44, 0.46) : (rnd2 < 0.88 ? vec3(0.60, 0.62, 0.64) : vec3(0.40, 0.46, 0.54))));
   else if (shed) roof = pt_pick4(rnd2, vec3(0.74, 0.76, 0.77), vec3(0.62, 0.66, 0.68), vec3(0.36, 0.49, 0.62), vec3(0.68, 0.54, 0.44));
   else roof = pt_pick4(rnd2, vec3(0.62, 0.61, 0.58), vec3(0.54, 0.54, 0.52), vec3(0.68, 0.66, 0.62), vec3(0.47, 0.49, 0.49));
   float roofDetail = 1.0 - smoothstep(0.4, 1.2, px);
@@ -65,7 +65,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   else if (shed) win = pt_band(f.y, 0.62, 0.8, aa.y) * pt_band(f.x, 0.1, 0.9, aa.x) * step(0.5, pt_hash(vec2(id.x, 3.0) + rnd));
   else if (house) win = pt_band(f.x, 0.3, 0.7, aa.x) * pt_band(f.y, 0.35, 0.8, aa.y);
   else win = pt_band(f.x, 0.18, 0.82, aa.x) * pt_band(f.y, 0.3, 0.82, aa.y);
-  float coverage = glassy ? 0.72 : (shed ? 0.07 : (house ? 0.16 : 0.36));
+  float coverage = glassy ? 0.6 : (shed ? 0.07 : (house ? 0.16 : 0.36));
   float detail = 1.0 - smoothstep(0.3, 0.75, px / min(colW, floorH));
   win = mix(coverage, win, detail);
   float slab = glassy ? 0.0 : (1.0 - pt_band(f.y, 0.05, 1.0, aa.y)) * detail;
@@ -75,7 +75,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 V = normalize(-posEC);
   float fres = pow(1.0 - clamp(abs(dot(normalize(fsInput.attributes.normalEC), V)), 0.0, 1.0), 3.0);
   vec3 sky = mix(vec3(0.58, 0.67, 0.77), vec3(0.05, 0.07, 0.12), u_night);
-  vec3 glassCol = mix(glass, sky, 0.22 + 0.55 * fres);
+  vec3 glassCol = mix(glass, sky, 0.3 + 0.5 * fres);
   float wv = pt_hash(id + rnd * 71.0);
   if (!glassy) glassCol = mix(glassCol, vec3(0.58, 0.53, 0.46), step(0.78, wv) * 0.55 * detail);
   vec3 wallAlbedo = mix(facade, glassCol, win);
