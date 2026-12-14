@@ -1,0 +1,53 @@
+{
+  "id": "kajang",
+  "name": "MRT Kajang Line",
+  "nameZh": "MRT 加影线",
+  "code": "KGL",
+  "gtfs": {
+    "feed": "gtfs/prasarana-rapid-rail-kl.zip",
+    "source": "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-rail-kl",
+    "datasetPage": "https://data.gov.my/data-catalogue/gtfs_static_prasarana",
+    "license": "CC BY 4.0",
+    "attribution": "Prasarana Malaysia Berhad via data.gov.my",
+    "routeId": "KGL",
+    "directions": {
+      "0": "shp_MRT_0",
+      "1": "shp_MRT_1"
+    }
+  },
+  "osm": {
+    "relations": [
+      5690837,
+      8000325
+    ],
+    "snapshot": "osm/tracks.json",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors"
+  },
+  "profile": {
+    "note": "Heights are approximate, derived from OSM layer/tunnel/bridge tags, not survey data.",
+    "tunnelDepthByLayer": {
+      "-1": -12,
+      "-2": -22,
+      "-3": -28
+    },
+    "cuttingDepthByLayer": {
+      "-1": -8
+    },
+    "viaductHeightByLayer": {
+      "1": 8,
+      "2": 11,
+      "3": 14
+    },
+    "defaultHeight": 14,
+    "matchToleranceMeters": 60,
+    "smoothingWindowMeters": 500
+  },
+  "commute": {
+    "from": "KG15",
+    "to": "KG14",
+    "directionId": "1",
+    "label": "Muzium Negara → Semantan"
+  },
+  "color": "#047940"
+}
