@@ -117,3 +117,6 @@ input[type=date] { font: inherit; font-size: 12px; color: var(--text); backgroun
 .quality { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #9fb1aa); }
 .quality select { flex: 1; min-width: 0; background: rgba(255,255,255,0.06); color: inherit; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 5px 6px; font: inherit; }
 .quality select option { color: #111; }
+
+.fpsbox { position: absolute; right: 12px; top: 12px; padding: 8px 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; z-index: 5; pointer-events: none; }
+.fpsbox b { font-size: 14px; }

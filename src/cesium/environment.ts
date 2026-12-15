@@ -4,15 +4,52 @@ import type { CityLook } from './city';
 
 export type Quality = 'low' | 'balanced' | 'high';
 export const QUALITIES: Quality[] = ['low', 'balanced', 'high'];
+/** What the user picks: a fixed preset or Auto (measure fps once, step down, remember). */
+export type QualityChoice = Quality | 'auto';
+export const QUALITY_CHOICES: QualityChoice[] = ['auto', 'low', 'balanced', 'high'];
 
-export interface QualitySettings { shadows: boolean; shadowSize: number; softShadows: boolean; shadowDistance: number; ao: boolean; facadeShader: boolean }
+export interface QualitySettings {
+  shadows: boolean; shadowSize: number; softShadows: boolean; shadowDistance: number; ao: boolean;
+  facadeShader: boolean;
+  /** facade window-grid detail: 1 = full, smaller = the grid fades into flat colours closer to the camera */
+  facadeDetail: number;
+  msaa: number;
+  /** canvas resolution relative to CSS pixels (Cesium's browser-recommended resolution, i.e. DPR capped at 1) */
+  resolutionScale: number;
+  buildingSSE: number;
+  globeSSE: number;
+  /** render rate cap while the clock animates trains and nothing else asks for frames */
+  animFps: number;
+  /** trains closer than this get the 4-car models; further away a single line / point */
+  trainNearM: number;
+  /** track detail (rails, sleepers) shown / built within these camera distances of a chunk centre */
+  detailShowM: number;
+  detailLoadM: number;
+}
 
 export function qualitySettings(q: Quality): QualitySettings {
   switch (q) {
-    case 'low': return { shadows: false, shadowSize: 1024, softShadows: false, shadowDistance: 1000, ao: false, facadeShader: false };
-    case 'high': return { shadows: true, shadowSize: 4096, softShadows: true, shadowDistance: 3500, ao: true, facadeShader: true };
-    default: return { shadows: true, shadowSize: 2048, softShadows: false, shadowDistance: 1800, ao: false, facadeShader: true };
+    case 'low': return {
+      shadows: false, shadowSize: 1024, softShadows: false, shadowDistance: 1000, ao: false, facadeShader: true, facadeDetail: 0.45,
+      msaa: 1, resolutionScale: 0.85, buildingSSE: 24, globeSSE: 4, animFps: 20, trainNearM: 1200, detailShowM: 330, detailLoadM: 480,
+    };
+    case 'high': return {
+      shadows: true, shadowSize: 4096, softShadows: true, shadowDistance: 3500, ao: true, facadeShader: true, facadeDetail: 1,
+      msaa: 4, resolutionScale: 1, buildingSSE: 16, globeSSE: 2, animFps: 60, trainNearM: 3500, detailShowM: 780, detailLoadM: 1050,
+    };
+    default: return {
+      shadows: false, shadowSize: 2048, softShadows: false, shadowDistance: 1800, ao: false, facadeShader: true, facadeDetail: 0.8,
+      msaa: 2, resolutionScale: 1, buildingSSE: 18, globeSSE: 3, animFps: 30, trainNearM: 2000, detailShowM: 450, detailLoadM: 650,
+    };
   }
+}
+
+/** Auto: one step down/up from a measured frame rate (renders per second while forced to render continuously). */
+export function autoStep(current: Quality, fps: number): Quality | null {
+  if (current === 'high' && fps < 35) return 'balanced';
+  if (current === 'balanced' && fps < 24) return 'low';
+  if (current === 'balanced' && fps > 55) return 'high';
+  return null;
 }
 
 const LAT = 3.12; const LON = 101.69;
@@ -33,8 +70,10 @@ export class Environment {
   private enu: Cesium.Matrix4;
   private remove: () => void;
   private lastMs = Number.NaN;
+  /** called with the new settings whenever the preset changes (trains, track detail, render pacing) */
+  readonly listeners: ((s: QualitySettings) => void)[] = [];
 
-  constructor(private viewer: Cesium.Viewer, private imagery: Cesium.ImageryLayer | undefined, private city: CityLook | null) {
+  constructor(private viewer: Cesium.Viewer, private imagery: Cesium.ImageryLayer | undefined, private city: CityLook | null, private buildings: Cesium.Cesium3DTileset | null = null) {
     const { scene } = viewer;
     this.enu = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(LON, LAT));
     this.light = new Cesium.DirectionalLight({ direction: this.toWorld(MOON_ENU), intensity: 2.2, color: DAY });
@@ -75,10 +114,20 @@ export class Environment {
       ao.uniforms.blurStepSize = 1.2;
       ao.uniforms.ambientOcclusionOnly = false;
     }
-    this.city?.apply({ shader: s.facadeShader });
+    this.city?.apply({ shader: s.facadeShader, detail: s.facadeDetail });
+    const { scene } = this.viewer;
+    scene.msaaSamples = s.msaa;
+    scene.postProcessStages.fxaa.enabled = false;
+    this.viewer.resolutionScale = s.resolutionScale;
+    scene.globe.maximumScreenSpaceError = s.globeSSE;
+    if (this.buildings) this.buildings.maximumScreenSpaceError = s.buildingSSE;
+    for (const l of this.listeners) l(s);
     this.lastMs = Number.NaN;
     this.tick();
+    scene.requestRender();
   }
+
+  get settings() { return qualitySettings(this.quality); }
 
   private tick() {
     const ms = Cesium.JulianDate.toDate(this.viewer.clock.currentTime).getTime();

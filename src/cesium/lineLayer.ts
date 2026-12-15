@@ -188,6 +188,12 @@ function addStation(ds: Cesium.CustomDataSource, line: LineData, dir: Direction,
   });
 }
 
+/** Distance under which the far-zoom track polylines hide, so they hand over to the modelled rails. */
+export function setTrackHandoff(ds: Cesium.CustomDataSource, nearM: number) {
+  const ddc = new Cesium.DistanceDisplayCondition(nearM, Number.MAX_VALUE);
+  for (const e of ds.entities.values) if (e.polyline && e.id.startsWith('track:') && e.polyline.distanceDisplayCondition) e.polyline.distanceDisplayCondition = new Cesium.ConstantProperty(ddc);
+}
+
 function circle(r: number, n: number) {
   const out: Cesium.Cartesian2[] = [];
   for (let k = 0; k < n; k++) out.push(new Cesium.Cartesian2(Math.cos((k / n) * 2 * Math.PI) * r, Math.sin((k / n) * 2 * Math.PI) * r));

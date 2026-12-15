@@ -56,19 +56,29 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   float u = dot(pL.xy, vec2(-nh.y, nh.x));
   float floorH = house ? 3.0 : (shed ? 5.0 : (btype == 3.0 || glassy ? 3.8 : 3.1));
   float colW = glassy ? 1.5 : (house ? 3.2 : (shed ? 6.0 : 2.6 + rnd3 * 1.2));
-  vec2 g = vec2(u / colW, (pL.z + rnd * floorH) / floorH);
-  vec2 f = fract(g);
-  vec2 id = floor(g);
-  vec2 aa = vec2(px / colW, px / floorH) * 0.75 + 0.002;
-  float win;
-  if (glassy) win = pt_band(f.x, 0.04, 0.96, aa.x) * pt_band(f.y, 0.24, 0.985, aa.y);
-  else if (shed) win = pt_band(f.y, 0.62, 0.8, aa.y) * pt_band(f.x, 0.1, 0.9, aa.x) * step(0.5, pt_hash(vec2(id.x, 3.0) + rnd));
-  else if (house) win = pt_band(f.x, 0.3, 0.7, aa.x) * pt_band(f.y, 0.35, 0.8, aa.y);
-  else win = pt_band(f.x, 0.18, 0.82, aa.x) * pt_band(f.y, 0.3, 0.82, aa.y);
   float coverage = glassy ? 0.6 : (shed ? 0.07 : (house ? 0.16 : 0.36));
-  float detail = 1.0 - smoothstep(0.3, 0.75, px / min(colW, floorH));
-  win = mix(coverage, win, detail);
-  float slab = glassy ? 0.0 : (1.0 - pt_band(f.y, 0.05, 1.0, aa.y)) * detail;
+  float litFrac = shed ? 0.12 : (btype == 3.0 ? 0.55 : (house ? 0.42 : 0.5));
+  // Early-out: once a window bay is under ~1 px the grid is replaced by its average colour (cheap and alias-free).
+  float detail = 1.0 - smoothstep(0.3, 0.75, px / (min(colW, floorH) * u_detail));
+  float win = coverage;
+  float slab = 0.0;
+  float wv = rnd3;
+  float lit = litFrac;
+  if (detail > 0.0) {
+    vec2 g = vec2(u / colW, (pL.z + rnd * floorH) / floorH);
+    vec2 f = fract(g);
+    vec2 id = floor(g);
+    vec2 aa = vec2(px / colW, px / floorH) * 0.75 + 0.002;
+    float w;
+    if (glassy) w = pt_band(f.x, 0.04, 0.96, aa.x) * pt_band(f.y, 0.24, 0.985, aa.y);
+    else if (shed) w = pt_band(f.y, 0.62, 0.8, aa.y) * pt_band(f.x, 0.1, 0.9, aa.x) * step(0.5, pt_hash(vec2(id.x, 3.0) + rnd));
+    else if (house) w = pt_band(f.x, 0.3, 0.7, aa.x) * pt_band(f.y, 0.35, 0.8, aa.y);
+    else w = pt_band(f.x, 0.18, 0.82, aa.x) * pt_band(f.y, 0.3, 0.82, aa.y);
+    win = mix(coverage, w, detail);
+    slab = glassy ? 0.0 : (1.0 - pt_band(f.y, 0.05, 1.0, aa.y)) * detail;
+    wv = pt_hash(id + rnd * 71.0);
+    lit = mix(litFrac, step(1.0 - litFrac, pt_hash(id * 1.37 + vec2(rnd * 17.0, floor(dot(nh, vec2(3.1, 7.7)))))), detail);
+  }
   float rib = shed ? (0.5 + 0.5 * sin(u * 12.566)) * (1.0 - smoothstep(0.08, 0.25, px)) : 0.0;
   vec3 facade = wall * (1.0 - 0.13 * slab - 0.06 * rib);
 
@@ -76,14 +86,10 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   float fres = pow(1.0 - clamp(abs(dot(normalize(fsInput.attributes.normalEC), V)), 0.0, 1.0), 3.0);
   vec3 sky = mix(vec3(0.58, 0.67, 0.77), vec3(0.05, 0.07, 0.12), u_night);
   vec3 glassCol = mix(glass, sky, 0.3 + 0.5 * fres);
-  float wv = pt_hash(id + rnd * 71.0);
   if (!glassy) glassCol = mix(glassCol, vec3(0.58, 0.53, 0.46), step(0.78, wv) * 0.55 * detail);
   glassCol *= 1.0 - 0.65 * u_night;
   vec3 wallAlbedo = mix(facade, glassCol, win);
 
-  float litFrac = shed ? 0.12 : (btype == 3.0 ? 0.55 : (house ? 0.42 : 0.5));
-  float lit = step(1.0 - litFrac, pt_hash(id * 1.37 + vec2(rnd * 17.0, floor(dot(nh, vec2(3.1, 7.7))))));
-  lit = mix(litFrac, lit, detail);
   vec3 lamp = mix(vec3(1.0, 0.76, 0.45), vec3(0.86, 0.92, 1.0), step(0.7, wv));
   vec3 emissive = lamp * win * lit * u_night * 1.5;
 
@@ -101,14 +107,15 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 }
 `;
 
-export interface CityOptions { shader: boolean; underground: boolean }
+export interface CityOptions { shader: boolean; underground: boolean; detail: number }
 
 export class CityLook {
   readonly shader: Cesium.CustomShader;
   private localFromWorld: Cesium.Matrix4;
   private scratch = new Cesium.Matrix4();
   private remove: () => void;
-  private opts: CityOptions = { shader: true, underground: false };
+  private opts: CityOptions = { shader: true, underground: false, detail: 1 };
+  private styleKey = '';
   /** set when the shader failed to compile/run and was switched off */
   failed = false;
   night = 0;
@@ -124,6 +131,7 @@ export class CityLook {
         u_pixelSize: { type: Cesium.UniformType.FLOAT, value: 0.001 },
         u_night: { type: Cesium.UniformType.FLOAT, value: 0 },
         u_enabled: { type: Cesium.UniformType.FLOAT, value: 1 },
+        u_detail: { type: Cesium.UniformType.FLOAT, value: 1 },
       },
       fragmentShaderText: FACADE_GLSL,
     });
@@ -135,9 +143,16 @@ export class CityLook {
     this.opts = { ...this.opts, ...opts };
     const useShader = this.opts.shader && !this.failed;
     const alpha = this.opts.underground ? 0.35 : 1.0;
-    this.tileset.customShader = useShader ? this.shader : undefined;
-    this.tileset.colorBlendMode = useShader ? Cesium.Cesium3DTileColorBlendMode.REPLACE : Cesium.Cesium3DTileColorBlendMode.HIGHLIGHT;
-    this.tileset.style = new Cesium.Cesium3DTileStyle(useShader ? encodedStyleJson(alpha) : fallbackStyleJson(alpha));
+    this.shader.setUniform('u_detail', this.opts.detail);
+    // Re-styling re-evaluates every loaded feature on the CPU, so only do it when the style really changes.
+    const key = useShader + ':' + alpha;
+    if (key !== this.styleKey) {
+      this.styleKey = key;
+      this.tileset.customShader = useShader ? this.shader : undefined;
+      this.tileset.colorBlendMode = useShader ? Cesium.Cesium3DTileColorBlendMode.REPLACE : Cesium.Cesium3DTileColorBlendMode.HIGHLIGHT;
+      this.tileset.style = new Cesium.Cesium3DTileStyle(useShader ? encodedStyleJson(alpha) : fallbackStyleJson(alpha));
+    }
+    this.viewer.scene.requestRender();
   }
 
   get usingShader() { return this.opts.shader && !this.failed; }

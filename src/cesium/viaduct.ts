@@ -28,11 +28,10 @@ export const RAIL_PROFILE: Profile = [
 export const RAIL_U = 0.7175 + 0.035;
 export const SLEEPER_SPACING = 0.65;
 export const THIRD_RAIL_U = 1.55;
-export const CHUNK_LENGTH = 250;
+export const CHUNK_LENGTH = 200;
 /** Track detail is drawn when the camera is within this distance of a chunk centre (polylines take over beyond). */
 export const DETAIL_SHOW_M = 780;
-const DETAIL_LOAD_M = 1050;
-const DETAIL_DROP_M = 1500;
+
 
 const toVec = (c: Cesium.Cartesian3): Vec3 => [c.x, c.y, c.z];
 
@@ -122,6 +121,9 @@ export class ViaductLayer {
   private last = 0;
   private remove: () => void;
   private appearance = new Cesium.PerInstanceColorAppearance({ flat: false, translucent: false, closed: false });
+  /** chunk show / build distances (set from the graphics preset) */
+  showM = DETAIL_SHOW_M;
+  loadM = 1050;
   /** loaded chunk count (for tests / debug) */
   get loaded() { return this.chunks.filter((c) => c.prim).length; }
 
@@ -162,14 +164,18 @@ export class ViaductLayer {
     this.last = now;
     const cam = this.viewer.camera.positionWC;
     let built = 0;
+    let changed = false;
     for (const c of this.chunks) {
       const d = Cesium.Cartesian3.distance(cam, c.centre);
-      if (!c.prim && d < DETAIL_LOAD_M && built < 4) { c.prim = this.build(c); built++; }
+      if (!c.prim && d < this.loadM && built < 3) { c.prim = this.build(c); built++; }
       if (c.prim) {
-        if (d > DETAIL_DROP_M) { this.viewer.scene.primitives.remove(c.prim); c.prim = undefined; continue; }
-        c.prim.show = d < DETAIL_SHOW_M;
+        if (d > this.loadM * 1.4) { this.viewer.scene.primitives.remove(c.prim); c.prim = undefined; continue; }
+        const show = d < this.showM;
+        if (show !== c.prim.show) { c.prim.show = show; changed = true; }
       }
     }
+    // update() runs inside a render; new or newly shown chunks need one more frame (requestRenderMode)
+    if (built || changed) this.viewer.scene.requestRender();
   }
 
   private build(c: Chunk) {

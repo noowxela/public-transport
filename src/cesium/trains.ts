@@ -1,12 +1,22 @@
 import * as Cesium from 'cesium';
 import type { LineData } from '../lib/types';
 import { tripsInWindow, type Trip } from '../lib/schedule';
-import { BOGIE_HALF_SPACING, CAR_COUNT, carCentres, locate } from '../lib/track';
+import { BOGIE_HALF_SPACING, CAR_COUNT, CAR_GAP, CAR_PITCH, carCentres, locate } from '../lib/track';
+
+function offsetUpLocal(p: Cesium.Cartesian3, m: number) {
+  const up = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(p, new Cesium.Cartesian3());
+  return Cesium.Cartesian3.add(p, Cesium.Cartesian3.multiplyByScalar(up, m, up), p);
+}
 import type { Geometry } from './lineLayer';
 
-const WINDOW_AHEAD_MS = 45 * 60 * 1000;
-/** Models are drawn up to this camera distance; beyond it each train is a single point. */
-const MODEL_MAX_DISTANCE = 6000;
+const WINDOW_AHEAD_MS = 12 * 60 * 1000;
+/** Beyond this camera distance a train is a single point; between nearM and here it is one line along the track. */
+const LINE_MAX_DISTANCE = 12000;
+
+/** Near/far switch with hysteresis so a train at the boundary doesn't flicker between models and its line. */
+export function nextNear(wasNear: boolean, distanceM: number, nearM: number): boolean {
+  return wasNear ? distanceM < nearM * 1.1 : distanceM < nearM;
+}
 
 export interface TrainPose { position: Cesium.Cartesian3; forward: Cesium.Cartesian3 }
 
@@ -15,6 +25,8 @@ interface TrainRecord {
   /** time -> distance of the train centre along its direction's path (GTFS timing, eased, with dwell) */
   distance: Cesium.SampledProperty;
   cache: { time: Cesium.JulianDate; d: number };
+  /** camera is close enough for the 4 glTF cars (updated once per rendered frame) */
+  near: boolean;
 }
 
 const scratchA = new Cesium.Cartesian3();
@@ -35,16 +47,37 @@ export class TrainManager {
   highlightId: string | null = null;
   private removeTick: Cesium.Event.RemoveCallback;
   private models: { cab: string; rear: string; mid: string };
+  /** trains closer than this get the 4-car models (set from the graphics preset) */
+  nearM = 2000;
+  private removeLod: () => void;
 
   constructor(private viewer: Cesium.Viewer, private line: LineData, private geo: Geometry, modelBase: string) {
     viewer.dataSources.add(this.ds);
     for (const d of Object.values(line.directions)) this.cum[d.directionId] = d.path.map((p) => p[3]);
     this.models = { cab: modelBase + 'kgl-cab.glb', rear: modelBase + 'kgl-cab-rear.glb', mid: modelBase + 'kgl-mid.glb' };
     this.removeTick = viewer.clock.onTick.addEventListener((clock) => this.update(Cesium.JulianDate.toDate(clock.currentTime).getTime()));
+    // Decide near/far once per rendered frame. Far trains skip the 4 model entities entirely (the model
+    // visualizer does not even evaluate their positions while model.show is false).
+    this.removeLod = viewer.scene.preRender.addEventListener((_s, time) => this.updateLod(time));
+  }
+
+  get nearCount() { let n = 0; for (const r of this.trains.values()) if (r.near) n++; return n; }
+
+  private updateLod(time: Cesium.JulianDate) {
+    const cam = this.viewer.camera.positionWC;
+    let changed = false;
+    for (const [id, rec] of this.trains) {
+      const pose = this.poseAt(id, time);
+      const near = !!pose && (this.highlightId === id || nextNear(rec.near, Cesium.Cartesian3.distance(cam, pose.position), this.nearM));
+      if (near !== rec.near) { rec.near = near; changed = true; }
+    }
+    // models switched on need one more frame to appear
+    if (changed) this.viewer.scene.requestRender();
   }
 
   destroy() {
     this.removeTick();
+    this.removeLod();
     this.viewer.dataSources.remove(this.ds, true);
   }
 
@@ -84,6 +117,7 @@ export class TrainManager {
     if (!rec || !rec.trip) return undefined;
     const dirId = rec.trip.directionId;
     const d = this.distanceAt(rec, time) + offset;
+    if (!Number.isFinite(d)) return undefined; // outside the trip's time span
     const front = this.pointAt(dirId, d + BOGIE_HALF_SPACING, scratchA);
     const back = this.pointAt(dirId, d - BOGIE_HALF_SPACING, scratchB);
     const position = Cesium.Cartesian3.midpoint(front, back, new Cesium.Cartesian3());
@@ -101,7 +135,7 @@ export class TrainManager {
       values.push(dir.path[i][3]);
     }
     distance.addSamples(times, values);
-    const rec: TrainRecord = { trip, distance, cache: { time: new Cesium.JulianDate(-1, 0), d: 0 } };
+    const rec: TrainRecord = { trip, distance, cache: { time: new Cesium.JulianDate(-1, 0), d: 0 }, near: this.highlightId === trip.id };
     this.trains.set(trip.id, rec);
     const availability = new Cesium.TimeIntervalCollection([new Cesium.TimeInterval({ start: times[0], stop: times[times.length - 1] })]);
     const hi = this.highlightId === trip.id;
@@ -118,7 +152,29 @@ export class TrainManager {
         color: hi ? Cesium.Color.fromCssColorString('#ffd23f') : Cesium.Color.WHITE,
         outlineColor: green,
         outlineWidth: 2,
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(MODEL_MAX_DISTANCE * 0.7, Number.POSITIVE_INFINITY),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(LINE_MAX_DISTANCE * 0.8, Number.POSITIVE_INFINITY),
+      },
+    });
+    // Mid distance: the whole set as one thick line between its ends, raised to roof height.
+    const halfLen = (CAR_COUNT * CAR_PITCH - CAR_GAP) / 2;
+    this.ds.entities.add({
+      id: 'trainline:' + trip.id,
+      name: dir.headsign,
+      availability,
+      polyline: {
+        show: new Cesium.CallbackProperty(() => !rec.near, false),
+        positions: new Cesium.CallbackProperty((time) => {
+          const d = this.distanceAt(rec, time!);
+          if (!Number.isFinite(d)) return [];
+          return [
+            offsetUpLocal(this.pointAt(trip.directionId, d + halfLen), 2.4),
+            offsetUpLocal(this.pointAt(trip.directionId, d - halfLen), 2.4),
+          ];
+        }, false),
+        width: hi ? 7 : 5,
+        arcType: Cesium.ArcType.NONE,
+        material: new Cesium.PolylineOutlineMaterialProperty({ color: hi ? Cesium.Color.fromCssColorString('#ffd23f') : Cesium.Color.fromCssColorString('#f4f6f5'), outlineColor: green, outlineWidth: 1.5 }),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, LINE_MAX_DISTANCE),
       },
     });
 
@@ -139,7 +195,7 @@ export class TrainManager {
         }, false),
         model: {
           uri,
-          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, MODEL_MAX_DISTANCE),
+          show: new Cesium.CallbackProperty(() => rec.near, false),
           silhouetteColor: Cesium.Color.fromCssColorString('#ffd23f'),
           silhouetteSize: hi ? 2.5 : 0,
           shadows: Cesium.ShadowMode.DISABLED,
@@ -150,6 +206,7 @@ export class TrainManager {
 
   private remove(id: string) {
     this.ds.entities.removeById('train:' + id);
+    this.ds.entities.removeById('trainline:' + id);
     for (let k = 0; k < CAR_COUNT; k++) this.ds.entities.removeById('car:' + id + ':' + k);
     this.trains.delete(id);
   }
@@ -174,6 +231,7 @@ export class TrainManager {
 /** Trip id from a picked entity id ("train:<trip>" or "car:<trip>:<k>"). */
 export function tripIdFromEntityId(id: string): string | null {
   if (id.startsWith('train:')) return id.slice(6);
+  if (id.startsWith('trainline:')) return id.slice(10);
   if (id.startsWith('car:')) return id.slice(4, id.lastIndexOf(':'));
   return null;
 }
