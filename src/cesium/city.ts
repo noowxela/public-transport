@@ -45,7 +45,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 glass = pt_pick4(rnd3, vec3(0.27, 0.37, 0.43), vec3(0.35, 0.41, 0.46), vec3(0.22, 0.32, 0.35), vec3(0.45, 0.51, 0.55));
 
   vec3 roof;
-  if (house) roof = rnd2 < 0.3 ? vec3(0.62, 0.38, 0.30) : (rnd2 < 0.48 ? vec3(0.52, 0.36, 0.30) : (rnd2 < 0.72 ? vec3(0.44, 0.44, 0.46) : (rnd2 < 0.88 ? vec3(0.60, 0.62, 0.64) : vec3(0.40, 0.46, 0.54))));
+  if (house) roof = rnd2 < 0.3 ? vec3(0.62, 0.38, 0.30) : (rnd2 < 0.48 ? vec3(0.52, 0.36, 0.30) : (rnd2 < 0.72 ? vec3(0.52, 0.52, 0.53) : (rnd2 < 0.88 ? vec3(0.66, 0.67, 0.68) : vec3(0.50, 0.54, 0.58))));
   else if (shed) roof = pt_pick4(rnd2, vec3(0.74, 0.76, 0.77), vec3(0.62, 0.66, 0.68), vec3(0.36, 0.49, 0.62), vec3(0.68, 0.54, 0.44));
   else roof = pt_pick4(rnd2, vec3(0.62, 0.61, 0.58), vec3(0.54, 0.54, 0.52), vec3(0.68, 0.66, 0.62), vec3(0.47, 0.49, 0.49));
   float roofDetail = 1.0 - smoothstep(0.4, 1.2, px);
@@ -92,7 +92,12 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   material.diffuse = czm_srgbToLinear(albedo);
   material.roughness = mix(mix(0.88, glassy ? 0.12 : 0.3, win), 0.92, isRoof);
   material.specular = vec3(mix(0.04, glassy ? 0.3 : 0.1, win * (1.0 - isRoof)));
-  material.emissive = emissive * (1.0 - isRoof);
+  // Sky reflection on glass and a soft skylight fill: independent of the sun direction, so shaded facades
+  // still read as glass/plaster instead of going black. Both fade out at night.
+  float day = 1.0 - u_night;
+  vec3 reflection = sky * (0.12 + 0.4 * fres) * win * (glassy ? 1.0 : 0.45) * day;
+  vec3 fill = material.diffuse * 0.1 * day;
+  material.emissive = (emissive + reflection) * (1.0 - isRoof) + fill;
 }
 `;
 
