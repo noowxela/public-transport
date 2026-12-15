@@ -78,6 +78,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   vec3 glassCol = mix(glass, sky, 0.3 + 0.5 * fres);
   float wv = pt_hash(id + rnd * 71.0);
   if (!glassy) glassCol = mix(glassCol, vec3(0.58, 0.53, 0.46), step(0.78, wv) * 0.55 * detail);
+  glassCol *= 1.0 - 0.65 * u_night;
   vec3 wallAlbedo = mix(facade, glassCol, win);
 
   float litFrac = shed ? 0.12 : (btype == 3.0 ? 0.55 : (house ? 0.42 : 0.5));
@@ -106,6 +107,7 @@ export class CityLook {
   /** set when the shader failed to compile/run and was switched off */
   failed = false;
   night = 0;
+  private lastNight = -1;
 
   constructor(private viewer: Cesium.Viewer, private tileset: Cesium.Cesium3DTileset, centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12)) {
     this.localFromWorld = Cesium.Matrix4.inverseTransformation(Cesium.Transforms.eastNorthUpToFixedFrame(centre), new Cesium.Matrix4());
@@ -147,6 +149,11 @@ export class CityLook {
     const fovy = fr.fovy ?? Cesium.Math.toRadians(60);
     this.shader.setUniform('u_pixelSize', (2 * Math.tan(fovy / 2)) / h);
     this.shader.setUniform('u_night', this.night);
+    // The default image-based lighting is a daytime sky; fade it out at night so walls do not glow.
+    if (this.night !== this.lastNight) {
+      this.lastNight = this.night;
+      this.tileset.imageBasedLighting.imageBasedLightingFactor = new Cesium.Cartesian2(1 - 0.85 * this.night, 1 - 0.85 * this.night);
+    }
   }
 
   destroy() { this.remove(); }
