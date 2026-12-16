@@ -8,7 +8,7 @@ import { offsetUp, type Geometry } from './lineLayer';
  * (where viaduct.ts draws real rails) and pulls the line a few metres towards the camera so the deck does not cut it.
  *
  * Draw order inside the opaque pass replaces depth fighting: viaduct deck, then this line without writing depth, then
- * the trains. Parts behind buildings are drawn once more, faintly; tunnels ignore depth altogether.
+ * the trains. Parts behind buildings are drawn once more, faintly; tunnels go over the finished picture.
  */
 const SOURCE = /* glsl */ `
 uniform vec4 core;
@@ -75,6 +75,24 @@ const RIBBON = 13;
 const BEHIND = 0.42;
 
 type Part = 'line' | 'ride' | 'lineTunnel' | 'rideTunnel';
+
+/** Cesium's last pass, drawn over the finished picture. Not in the typings. */
+const OVERLAY = (Cesium as unknown as { Pass?: { OVERLAY: number } }).Pass?.OVERLAY;
+
+/**
+ * Draws a primitive in the overlay pass. Tunnels ignore depth anyway, and in the translucent pass the see-through
+ * ground and buildings above them would blend over the line and wash it out.
+ */
+class OnTop {
+  constructor(private inner: Cesium.Primitive) {}
+  update(frameState: { commandList: { pass: number }[] }) {
+    const first = frameState.commandList.length;
+    (this.inner as unknown as { update(f: unknown): void }).update(frameState);
+    if (OVERLAY !== undefined) for (let i = first; i < frameState.commandList.length; i++) frameState.commandList[i].pass = OVERLAY;
+  }
+  isDestroyed() { return this.inner.isDestroyed(); }
+  destroy() { this.inner.destroy(); }
+}
 
 export class RouteLayer {
   readonly root = new Cesium.PrimitiveCollection();
@@ -155,7 +173,8 @@ export class RouteLayer {
         const base = appearance.getRenderState.bind(appearance);
         appearance.getRenderState = () => ({ ...base(), depthMask: false, blending: Cesium.BlendingState.ALPHA_BLEND });
       }
-      this.root.add(new Cesium.Primitive({ geometryInstances, appearance, asynchronous: false, allowPicking: false, shadows: Cesium.ShadowMode.DISABLED }));
+      const primitive = new Cesium.Primitive({ geometryInstances, appearance, asynchronous: false, allowPicking: false, shadows: Cesium.ShadowMode.DISABLED });
+      this.root.add(mode === 'through' ? new OnTop(primitive) : primitive);
     };
     const tunnel: Part = part === 'ride' ? 'rideTunnel' : 'lineTunnel';
     add(under, this.material(tunnel, false), 'through');

@@ -63,6 +63,8 @@ const MOON = new Cesium.Color(0.55, 0.65, 0.95);
 const NIGHT_SKY = Cesium.Color.fromCssColorString('#0c1d2b');
 const NIGHT_VEIL = Cesium.Color.fromCssColorString('#0d2430');
 const VEIL_ALPHA = 0.55;
+/** What lies behind a see-through ground by day (it would be black space with stars). */
+const EARTH = Cesium.Color.fromCssColorString('#46524c');
 
 /**
  * Sun/moon lighting driven by the Cesium clock (a light direction clamped above the horizon so streets never go
@@ -77,6 +79,7 @@ export class Environment {
   private remove: () => void;
   private lastMs = Number.NaN;
   private veil: Cesium.Material;
+  private throughGround = false;
   /** called with the new settings whenever the preset changes (trains, track detail, render pacing) */
   readonly listeners: ((s: QualitySettings) => void)[] = [];
 
@@ -139,6 +142,13 @@ export class Environment {
     scene.requestRender();
   }
 
+  /** The ground is see-through: give it something calmer than outer space to show. */
+  set seeThrough(on: boolean) {
+    this.throughGround = on;
+    this.lastMs = Number.NaN;
+    this.tick();
+  }
+
   get settings() { return qualitySettings(this.quality); }
 
   private tick() {
@@ -162,8 +172,8 @@ export class Environment {
     const dark = night > 0.97;
     const sky = scene.skyAtmosphere;
     if (sky) { sky.brightnessShift = -0.78 * night; sky.saturationShift = -0.2 * night; sky.show = !dark; }
-    for (const body of [scene.skyBox, scene.sun, scene.moon]) if (body) body.show = !dark;
-    scene.backgroundColor = dark ? NIGHT_SKY : Cesium.Color.BLACK;
+    for (const body of [scene.skyBox, scene.sun, scene.moon]) if (body) body.show = !dark && !this.throughGround;
+    scene.backgroundColor = dark ? NIGHT_SKY : this.throughGround ? EARTH : Cesium.Color.BLACK;
     this.veil.uniforms.color = NIGHT_VEIL.withAlpha(VEIL_ALPHA * night);
     const veil = night > 0 ? this.veil : undefined;
     if (scene.globe.material !== veil) scene.globe.material = veil;

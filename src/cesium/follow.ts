@@ -5,7 +5,7 @@ import type { TrainManager } from './trains';
 
 /** Where the camera sits relative to the train, on the viaduct and in a tunnel (looking down through the ground). */
 const SHOT = {
-  open: { pitch: -9.5, range: 175, lift: 8 },
+  open: { pitch: -8, range: 175, lift: 9 },
   under: { pitch: -28, range: 200, lift: 2 },
 };
 /** Seconds for the flight from the current view to the train. */

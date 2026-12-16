@@ -68,7 +68,7 @@ export function RideStrip({ line, ride, clockMs }: { line: LineData; ride: Commu
             <path className="done" d={done} />
             {section.stations.map((s) => {
               const stop = dir.stops.findIndex((q) => q.stopId === s.id);
-              const time = formatMyt(ride.trip.startMs + (stop === ride.toStop ? dir.stops[stop].arr : dir.stops[stop].dep) * 1000);
+              const time = formatMyt(ride.trip.startMs + (stop === ride.fromStop ? dir.stops[stop].dep : dir.stops[stop].arr) * 1000);
               if (!flat) {
                 return (
                   <g key={s.id} className="stop">

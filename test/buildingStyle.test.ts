@@ -52,6 +52,8 @@ describe('building style encoding', () => {
     // GLSL ES 1.00 safety: no integer modulo / bit ops / matrix-from-matrix constructors
     expect(FACADE_GLSL).not.toMatch(/mat3\(u_/);
     expect(FACADE_GLSL).not.toMatch(/[^&]&[^&]|<<|>>/);
+    // Cesium's comment stripper throws on a doc comment without a line break, and then no building loads at all
+    expect(FACADE_GLSL).not.toContain('/**');
   });
 
   it('evaluates the real Cesium style expression to the same bytes as encodeBuilding', () => {

@@ -178,10 +178,11 @@ export function setSeeThrough(setup: ViewerSetup, ground: boolean, buildings = g
   const { scene } = setup.viewer;
   const t = scene.globe.translucency;
   t.enabled = ground;
-  t.frontFaceAlphaByDistance = new Cesium.NearFarScalar(300, 0.25, 20000, 0.85);
+  t.frontFaceAlphaByDistance = new Cesium.NearFarScalar(300, 0.25, 20000, 0.6);
   t.backFaceAlpha = 0.3;
   scene.screenSpaceCameraController.enableCollisionDetection = !ground;
+  setup.env.seeThrough = ground;
   if (setup.city) setup.city.apply({ underground: buildings });
-  else if (setup.buildings) setup.buildings.style = new Cesium.Cesium3DTileStyle({ color: buildings ? "color('white', 0.35)" : "color('white', 1.0)" });
+  else if (setup.buildings) setup.buildings.style = new Cesium.Cesium3DTileStyle({ color: buildings ? "color('white', 0.2)" : "color('white', 1.0)" });
   scene.requestRender();
 }

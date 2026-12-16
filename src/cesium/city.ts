@@ -16,11 +16,20 @@ float pt_hash(vec2 p) {
 float pt_band(float x, float lo, float hi, float w) {
   return clamp(smoothstep(lo - w, lo + w, x) - smoothstep(hi - w, hi + w, x), 0.0, 1.0);
 }
+// One level of the lit-window lattice: cells of 2^level window bays, a share of them switched on.
+float pt_lamps(vec2 bays, float level, float share, vec2 footprint, float seed) {
+  float size = exp2(level);
+  vec2 cell = bays / size;
+  vec2 f = fract(cell);
+  vec2 w = footprint / size;
+  float on = step(1.0 - share, pt_hash(floor(cell) * 1.37 + vec2(seed * 17.0, level * 3.1)));
+  return on * pt_band(f.x, 0.2, 0.8, w.x) * pt_band(f.y, 0.28, 0.82, w.y);
+}
 vec3 pt_pick4(float r, vec3 a, vec3 b, vec3 c, vec3 d) {
   return r < 0.25 ? a : (r < 0.5 ? b : (r < 0.75 ? c : d));
 }
-/** Clear the view of the train being followed: a widening cone from the camera to it, with a dithered edge. The camera
- *  comes in as our own uniform so that the shadow pass, which has the sun as its camera, drops the same pixels. */
+// Clear the view of the train being followed: a widening cone from the camera to it, with a dithered edge. The camera
+// comes in as our own uniform so that the shadow pass, which has the sun as its camera, drops the same pixels.
 void pt_clearView(vec3 world) {
   if (u_clear.w <= 0.0) return;
   vec3 toTrain = u_clear.xyz - u_eye;
@@ -28,7 +37,7 @@ void pt_clearView(vec3 world) {
   float t = dot(world - u_eye, toTrain) / len2;
   if (t <= 0.0 || t >= 1.0) return;
   float off = length(world - u_eye - toTrain * t) / mix(6.0, u_clear.w, t);
-  float keep = max(smoothstep(0.75, 1.1, off), smoothstep(0.9, 0.99, t));
+  float keep = max(smoothstep(0.92, 1.08, off), smoothstep(0.93, 0.99, t));
   vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
   float threshold = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
   if (keep <= threshold) discard;
@@ -78,21 +87,18 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   float win = coverage;
   float slab = 0.0;
   float wv = rnd3;
-  float lit = litFrac;
+  vec2 bays = vec2(u / colW, (pL.z + rnd * floorH) / floorH);
   if (detail > 0.0) {
-    vec2 g = vec2(u / colW, (pL.z + rnd * floorH) / floorH);
-    vec2 f = fract(g);
-    vec2 id = floor(g);
+    vec2 f = fract(bays);
     vec2 aa = vec2(px / colW, px / floorH) * 0.75 + 0.002;
     float w;
     if (glassy) w = pt_band(f.x, 0.04, 0.96, aa.x) * pt_band(f.y, 0.24, 0.985, aa.y);
-    else if (shed) w = pt_band(f.y, 0.62, 0.8, aa.y) * pt_band(f.x, 0.1, 0.9, aa.x) * step(0.5, pt_hash(vec2(id.x, 3.0) + rnd));
+    else if (shed) w = pt_band(f.y, 0.62, 0.8, aa.y) * pt_band(f.x, 0.1, 0.9, aa.x) * step(0.5, pt_hash(vec2(floor(bays.x), 3.0) + rnd));
     else if (house) w = pt_band(f.x, 0.3, 0.7, aa.x) * pt_band(f.y, 0.35, 0.8, aa.y);
     else w = pt_band(f.x, 0.18, 0.82, aa.x) * pt_band(f.y, 0.3, 0.82, aa.y);
     win = mix(coverage, w, detail);
     slab = glassy ? 0.0 : (1.0 - pt_band(f.y, 0.05, 1.0, aa.y)) * detail;
-    wv = pt_hash(id + rnd * 71.0);
-    lit = mix(litFrac, step(1.0 - litFrac, pt_hash(id * 1.37 + vec2(rnd * 17.0, floor(dot(nh, vec2(3.1, 7.7)))))), detail);
+    wv = pt_hash(floor(bays) + rnd * 71.0);
   }
   float rib = shed ? (0.5 + 0.5 * sin(u * 12.566)) * (1.0 - smoothstep(0.08, 0.25, px)) : 0.0;
   vec3 facade = wall * (1.0 - 0.13 * slab - 0.06 * rib);
@@ -105,8 +111,19 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   glassCol *= 1.0 - 0.65 * u_night;
   vec3 wallAlbedo = mix(facade, glassCol, win);
 
-  vec3 lamp = mix(vec3(1.0, 0.76, 0.45), vec3(0.86, 0.92, 1.0), step(0.7, wv));
-  vec3 emissive = lamp * win * lit * u_night * 1.5;
+  // Lit windows. Up close every bay has its own lamp. With distance the lattice coarsens, cross-fading between levels,
+  // so a far tower stays a dark shape with points of light: no even glow, and nothing shimmers.
+  float lamps = 0.0;
+  if (u_night > 0.0 && abs(nL.z) < 0.6) {
+    float facing = max(0.25, abs(dot(normalize(fsInput.attributes.normalEC), V)));
+    vec2 footprint = vec2(px / (colW * facing), px / floorH);
+    float level = clamp(log2(max(footprint.x, footprint.y) * 2.8), 0.0, 5.0);
+    float low = floor(level);
+    float seed = rnd + floor(dot(nh, vec2(3.1, 7.7))) * 0.13;
+    lamps = mix(pt_lamps(bays, low, litFrac * pow(0.86, low), footprint * 0.75, seed), pt_lamps(bays, low + 1.0, litFrac * pow(0.86, low + 1.0), footprint * 0.75, seed), smoothstep(0.55, 1.0, level - low));
+  }
+  vec3 lamp = mix(vec3(1.0, 0.76, 0.45), vec3(0.86, 0.92, 1.0), step(0.72, fract(rnd * 53.3) + 0.2 * (wv - 0.5)));
+  vec3 emissive = lamp * lamps * u_night * 1.5;
 
   float isRoof = smoothstep(0.55, 0.75, abs(nL.z));
   vec3 albedo = mix(wallAlbedo, roof, isRoof);
@@ -118,7 +135,8 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   float day = 1.0 - u_night;
   vec3 reflection = sky * (0.12 + 0.4 * fres) * win * (glassy ? 1.0 : 0.45) * day;
   vec3 fill = material.diffuse * u_fill * day;
-  material.emissive = (emissive + reflection) * (1.0 - isRoof) + fill;
+  vec3 dusk = vec3(0.006, 0.015, 0.027) * u_night; // walls and roofs fade to the navy of the night map, not to black
+  material.emissive = (emissive + reflection) * (1.0 - isRoof) + fill + dusk;
 }
 `;
 
@@ -163,7 +181,7 @@ export class CityLook {
   apply(opts: Partial<CityOptions>) {
     this.opts = { ...this.opts, ...opts };
     const useShader = this.opts.shader && !this.failed;
-    const alpha = this.opts.underground ? 0.35 : 1.0;
+    const alpha = this.opts.underground ? 0.2 : 1.0;
     // Re-styling re-evaluates every loaded feature on the CPU, so only do it when the style really changes.
     const key = useShader + ':' + alpha;
     if (key !== this.styleKey) {

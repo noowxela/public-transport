@@ -172,7 +172,7 @@ export default function App() {
         };
         setup.env.listeners.push(applyPreset);
         applyPreset(setup.env.settings);
-        viewer.scene.preRender.addEventListener(() => route.setNight(setup.env.night > 0.5));
+        viewer.scene.preRender.addEventListener(() => { route.setNight(setup.env.night > 0.5); trains.setNight(setup.env.night); });
 
         const stops = data.directions['0'].stops;
         const flags = new MapFlags(viewer, flagHost.current!, data.stations.map((s) => ({ id: s.id, name: s.name, position: geo.centre[stops.find((q) => q.stopId === s.id)!.i] })));
@@ -383,7 +383,7 @@ export default function App() {
   const options = <MapOptions quality={quality} effective={effective} measuring={autoBusy} seeThrough={seeThrough} view={view} disabled={!ready} onQuality={changeQuality} onSeeThrough={setSeeThroughState} onView={goTo} />;
 
   return (
-    <div className="app" data-theme={theme} data-riding={riding || undefined}>
+    <div className="app" data-theme={theme} data-riding={commute.state === 'playing' || undefined}>
       <div className="stage" ref={stage}>
         <div ref={container} className="globe" />
         <div ref={flagHost} className="flags" />
@@ -417,7 +417,7 @@ export default function App() {
         <Credits line={line} hasIon={hasIon} cesium={credits} />
 
         {status !== 'ready' && (
-          <div className={'loading ' + status} role="status">{status === 'loading' ? 'Loading the map' : 'The map could not start: ' + error + '. Reload the page, or try another browser.'}</div>
+          <div className={'loading ' + status} role="status">{status === 'loading' ? 'Loading the map' : 'The map could not start: ' + error.replace(/\.+$/, '') + '. Reload the page, or try another browser.'}</div>
         )}
         {perfStats && (
           <div className="fpsbox" aria-live="off">

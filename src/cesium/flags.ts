@@ -95,10 +95,12 @@ export class MapFlags {
     // riding along: the next stations; over the city: this part of town; from high up: the whole line
     const up = camera.positionCartographic.height;
     const reach = Math.max(1800, Math.min(7000, up * 10), up * 2.6);
+    const { from, to, train } = this.state;
     let count = 0;
     for (const f of this.flags) {
       f.dist = Cesium.Cartesian3.distance(camera.positionWC, f.station.position);
-      const p = f.dist < reach ? Cesium.SceneTransforms.worldToWindowCoordinates(scene, f.station.position, scratch) : undefined;
+      const always = !train && (f.station.id === from || f.station.id === to);
+      const p = f.dist < reach || always ? Cesium.SceneTransforms.worldToWindowCoordinates(scene, f.station.position, scratch) : undefined;
       f.seen = !!p && p.x > -10 && p.y > -10 && p.x < w + 10 && p.y < h + 10;
       if (p && f.seen) { f.x = p.x; f.y = p.y; count++; }
     }

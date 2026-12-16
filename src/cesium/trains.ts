@@ -30,6 +30,14 @@ interface TrainRecord {
   near: boolean;
 }
 
+/** Skylight on the shaded side of a train, and warm light behind its windows at night. */
+const TRAIN_GLSL = /* glsl */ `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  float glass = 1.0 - step(0.15, material.roughness);
+  material.emissive += material.diffuse * mix(0.4, 0.14, u_night) + vec3(1.0, 0.82, 0.55) * glass * u_night * 0.85;
+}
+`;
+
 const scratchA = new Cesium.Cartesian3();
 const scratchB = new Cesium.Cartesian3();
 const scratchM = new Cesium.Matrix3();
@@ -51,6 +59,7 @@ export class TrainManager {
   /** trains closer than this get the 4-car models (set from the graphics preset) */
   nearM = 2000;
   private removeLod: () => void;
+  private look = new Cesium.CustomShader({ uniforms: { u_night: { type: Cesium.UniformType.FLOAT, value: 0 } }, fragmentShaderText: TRAIN_GLSL });
 
   constructor(private viewer: Cesium.Viewer, private line: LineData, private geo: Geometry, modelBase: string) {
     viewer.dataSources.add(this.ds);
@@ -61,6 +70,9 @@ export class TrainManager {
     // visualizer does not even evaluate their positions while model.show is false).
     this.removeLod = viewer.scene.preRender.addEventListener((_s, time) => this.updateLod(time));
   }
+
+  /** 0 by day, 1 at night: switches the cabin lights on. */
+  setNight(night: number) { this.look.setUniform('u_night', night); }
 
   get nearCount() { let n = 0; for (const r of this.trains.values()) if (r.near) n++; return n; }
 
@@ -206,6 +218,7 @@ export class TrainManager {
           uri,
           show: new Cesium.CallbackProperty(() => rec.near, false),
           shadows: Cesium.ShadowMode.DISABLED,
+          customShader: new Cesium.ConstantProperty(this.look),
         },
       });
     }
