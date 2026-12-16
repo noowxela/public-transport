@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Cesium from 'cesium';
 import type { LineData } from './lib/types';
 import { formatMyt, mytDate, nextDepartures, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
-import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, type ViewerSetup } from './cesium/viewer';
-import { buildGeometry, drawLine, KIND_LABEL } from './cesium/lineLayer';
+import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, initialQuality, saveQuality, savedAutoQuality, saveAutoQuality, type ViewerSetup } from './cesium/viewer';
+import { ViaductLayer } from './cesium/viaduct';
+import { QUALITY_CHOICES, autoStep, type Quality, type QualityChoice } from './cesium/environment';
+import { buildGeometry, drawLine, setTrackHandoff, KIND_LABEL } from './cesium/lineLayer';
+import { PerfMonitor, type PerfSnapshot } from './cesium/perfMonitor';
 import { TrainManager, tripIdFromEntityId } from './cesium/trains';
 import { CameraFollow } from './cesium/follow';
 import { CommuteReplay, type CommuteStatus } from './cesium/commute';
@@ -48,6 +51,12 @@ export default function App() {
   const [underground, setUndergroundState] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
   const [commute, setCommute] = useState<CommuteStatus>({ state: 'idle' });
+  const [quality, setQuality] = useState<QualityChoice>(() => initialQuality(params.get('quality')));
+  const qualityRef = useRef(quality);
+  /** the preset actually in use (Auto resolves to one of these) */
+  const [effective, setEffective] = useState<Quality | null>(null);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [perfStats, setPerfStats] = useState<PerfSnapshot | null>(null);
 
   const addNotice = useCallback((n: string) => setNotices((xs) => (xs.includes(n) ? xs : [...xs, n])), []);
 
@@ -65,7 +74,13 @@ export default function App() {
         const setup = await createViewer(container.current, credits.current, token);
         if (cancelled) { setup.viewer.destroy(); return; }
         setupRef.current = setup;
-        destroy = () => { followRef.current?.destroy(); trainsRef.current?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        let viaduct: ViaductLayer | null = null;
+        destroy = () => { followRef.current?.destroy(); trainsRef.current?.destroy(); viaduct?.destroy(); setup.env.destroy(); setup.city?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        setup.onRenderError = addNotice;
+        const q0 = qualityRef.current;
+        const start0: Quality = q0 === 'auto' ? savedAutoQuality() ?? 'balanced' : q0;
+        setup.env.setQuality(start0);
+        setEffective(start0);
         setHasIon(setup.hasIon);
         setup.warnings.forEach(addNotice);
         if (!setup.hasIon) addNotice('No Cesium ion token: showing a flat 2D map without terrain or 3D buildings. Set VITE_CESIUM_ION_TOKEN to enable Cesium World Terrain + OSM Buildings.');
@@ -78,9 +93,18 @@ export default function App() {
         viewer.camera.setView(params.get('view') === 'underground' ? UNDERGROUND_VIEW : OVERVIEW);
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
-        drawLine(viewer, data, geo);
+        const lineDs = drawLine(viewer, data, geo);
+        viaduct = new ViaductLayer(viewer, data, geo, import.meta.env.BASE_URL + 'textures/concrete.png');
         const trains = new TrainManager(viewer, data, geo, import.meta.env.BASE_URL + 'models/');
         trains.update(start.ms, true);
+        const applyPreset = (st: typeof setup.env.settings) => {
+          trains.nearM = st.trainNearM;
+          if (viaduct) { viaduct.showM = st.detailShowM; viaduct.loadM = st.detailLoadM; }
+          setTrackHandoff(lineDs, st.detailShowM * 0.9);
+          viewer.scene.requestRender();
+        };
+        setup.env.listeners.push(applyPreset);
+        applyPreset(setup.env.settings);
         trainsRef.current = trains;
         const follow = new CameraFollow(viewer, trains);
         follow.onChange = () => setFollowTrip(follow.tripId);
@@ -96,11 +120,12 @@ export default function App() {
           else if (tripId) setSelection({ type: 'train', tripId });
           else setSelection(null);
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium } });
+        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium, env: setup.env, city: setup.city, viaduct, pacer: setup.pacer, perf: setup.perf } });
         setLine(data);
         setStatus('ready');
         if (params.get('view') === 'underground') { setUnderground(setup, true); setUndergroundState(true); }
         if (params.get('commute') === '1') startCommuteRef.current?.();
+        if (q0 === 'auto' && !savedAutoQuality()) void runAutoRef.current();
       } catch (err) {
         console.warn(err);
         if (!cancelled) { setError(err instanceof Error ? err.message : String(err)); setStatus('error'); }
@@ -133,6 +158,48 @@ export default function App() {
   const togglePlay = () => { const v = viewer(); if (v) { v.clock.shouldAnimate = !v.clock.shouldAnimate; setPlaying(v.clock.shouldAnimate); } };
   const changeSpeed = (s: number) => { setSpeed(s); const v = viewer(); if (v) v.clock.multiplier = s; };
   const goNow = () => { stopCommute(); setTime(Date.now()); changeSpeed(1); const v = viewer(); if (v) v.clock.shouldAnimate = true; };
+  /**
+   * Auto: once tiles have settled, render continuously for 4 s, step one preset down (or up when there is lots of
+   * headroom), re-measure once, then remember the result on this device.
+   */
+  const runAuto = async () => {
+    const s = setupRef.current; if (!s) return;
+    setAutoBusy(true);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    for (let k = 0; k < 20 && !(s.viewer.scene.globe.tilesLoaded && (s.buildings?.tilesLoaded ?? true)); k++) await wait(500);
+    let current = s.env.quality;
+    const tried = new Set<Quality>([current]);
+    for (let step = 0; step < 3; step++) {
+      s.pacer.continuous = true;
+      s.perf.sample();
+      await wait(4000);
+      const fps = s.perf.sample().fps;
+      s.pacer.continuous = false;
+      const next = autoStep(current, fps);
+      if (!next || (tried.has(next) && next === 'high')) break;
+      current = next; tried.add(next);
+      s.env.setQuality(next); setEffective(next);
+      await wait(1500);
+    }
+    saveAutoQuality(current);
+    setAutoBusy(false);
+  };
+  const runAutoRef = useRef(runAuto);
+  runAutoRef.current = runAuto;
+  const changeQuality = (q: QualityChoice) => {
+    setQuality(q); qualityRef.current = q; saveQuality(q);
+    const s = setupRef.current; if (!s) return;
+    if (q === 'auto') { const saved = savedAutoQuality(); const p = saved ?? 'balanced'; s.env.setQuality(p); setEffective(p); if (!saved) void runAuto(); }
+    else { s.env.setQuality(q); setEffective(q); }
+  };
+  // Optional FPS overlay (?fps=1): own monitor so it doesn't disturb Auto's measurement.
+  useEffect(() => {
+    if (params.get('fps') !== '1' || status !== 'ready') return;
+    const s = setupRef.current; if (!s) return;
+    const mon = new PerfMonitor(s.viewer, s.buildings);
+    const id = window.setInterval(() => setPerfStats(mon.sample()), 1000);
+    return () => { window.clearInterval(id); mon.destroy(); };
+  }, [status]);
   const toggleUnderground = () => { const s = setupRef.current; if (!s) return; setUnderground(s, !underground); setUndergroundState(!underground); };
   const fly = (view: typeof OVERVIEW, ug: boolean) => {
     stopCommute();
@@ -186,6 +253,12 @@ export default function App() {
           <label className="toggle">
             <input type="checkbox" checked={underground} onChange={toggleUnderground} disabled={status !== 'ready'} />
             <span>See-through ground (underground view)</span>
+          </label>
+          <label className="quality">
+            <span>Graphics</span>
+            <select value={quality} onChange={(e) => changeQuality(e.target.value as QualityChoice)} disabled={status !== 'ready'} aria-label="Graphics quality">
+              {QUALITY_CHOICES.map((q) => <option key={q} value={q}>{q === 'auto' ? 'Auto' + (effective ? ' · ' + effective + (autoBusy ? ' (measuring…)' : '') : '') : q === 'low' ? 'Low · fastest, 20 fps animation' : q === 'balanced' ? 'Balanced · no shadows, 30 fps' : 'High · shadows + AO, 60 fps'}</option>)}
+            </select>
           </label>
         </div>
         <p className="hint">Drag to move the map · scroll or pinch to zoom · right-drag / Ctrl+drag (two fingers) to tilt and rotate</p>
@@ -243,6 +316,13 @@ export default function App() {
         <span className="count">{activeCount} trains on the line</span>
       </footer>
 
+      {perfStats && (
+        <div className="panel fpsbox" aria-live="off">
+          <b>{perfStats.fps.toFixed(1)}</b> fps rendered · {perfStats.cpuMs.toFixed(1)} ms CPU/frame<br />
+          {perfStats.commands} draw cmds · bldg {perfStats.buildingTiles} tiles / {(perfStats.buildingTriangles / 1000).toFixed(0)}k tris / {perfStats.buildingMB.toFixed(0)} MB<br />
+          globe {perfStats.globeTiles} tiles{perfStats.heapMB ? ' · heap ' + perfStats.heapMB.toFixed(0) + ' MB' : ''} · {effective}
+        </div>
+      )}
       <Attribution line={line} hasIon={hasIon} />
       <div ref={credits} className="cesium-credits" />
     </div>
