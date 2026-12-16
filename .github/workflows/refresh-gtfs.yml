@@ -1,0 +1,45 @@
+name: Refresh timetable
+# Once a month (1st, 10:23 Malaysia time) download the GTFS feed. If stations, tracks or timetable changed, rebuild
+# line.json and open a pull request. Nothing is merged or deployed automatically.
+on:
+  schedule:
+    - cron: '23 2 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: refresh-gtfs
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - id: feed
+        run: npm run data:refresh
+      # PRs opened with GITHUB_TOKEN do not start CI, so test here and report the result in the PR.
+      - id: check
+        if: steps.feed.outputs.status == 'updated'
+        continue-on-error: true
+        run: npm test && npm run build
+      - if: steps.feed.outputs.status == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALID_UNTIL: ${{ steps.feed.outputs.valid_until }}
+          CHECK: ${{ steps.check.outcome }}
+        run: |
+          branch="data/gtfs-$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add data public/data README.md
+          git commit -m "Refresh Kajang Line timetable (valid until $VALID_UNTIL)"
+          git push origin "$branch"
+          body="New GTFS feed from data.gov.my, valid until $VALID_UNTIL. Tests and build in the refresh run: $CHECK."
+          if ! gh pr create --title "Refresh Kajang Line timetable" --body "$body" --base main --head "$branch"; then
+            echo "::error::Branch pushed, but Actions may not open PRs. Allow it in Settings > Actions > General, or open it here: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/$branch"
+            exit 1
+          fi

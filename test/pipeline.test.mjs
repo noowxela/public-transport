@@ -131,6 +131,6 @@ describe('Kajang line build (real data)', () => {
   it('exposes the frequency-based weekday timetable (6 min peak / 10 min off-peak)', () => {
     const f = line.service.frequencies.filter((x) => x.serviceId === 'MonFri' && x.directionId === '0');
     expect(f.map((x) => x.headway)).toEqual([360, 600, 360, 600]);
-    expect(line.service.feedEnd).toBe('2026-12-31');
+    expect(line.service.feedEnd >= '2026-12-31').toBe(true);
   });
 });

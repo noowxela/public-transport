@@ -29,6 +29,17 @@ export function nightFactor(elevationDeg: number) {
   return 1 - smoothstep(-5, 3, elevationDeg);
 }
 
+/**
+ * Imagery look for a night factor and camera height. The satellite imagery is already dark green from far away, so
+ * the overview is dimmed only lightly; near the street it goes darker so lit windows and the line stand out.
+ */
+export function imageryLook(night: number, cameraHeightM: number): { brightness: number; gamma: number; saturation: number } {
+  const far = smoothstep(1500, 9000, cameraHeightM);
+  const b = 0.48 + 0.16 * far;
+  const g = 1.2 + 0.18 * far;
+  return { brightness: 1 - (1 - b) * night, gamma: 1 + (g - 1) * night, saturation: 1 - 0.4 * night };
+}
+
 /** Unit vector towards the sun in local east-north-up coordinates. */
 export function sunEnu(elevationDeg: number, azimuthDeg: number): [number, number, number] {
   const el = elevationDeg * rad; const az = azimuthDeg * rad;

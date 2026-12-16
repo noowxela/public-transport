@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Cesium from 'cesium';
 import type { LineData } from './lib/types';
-import { formatMyt, mytDate, nextDepartures, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
-import { createViewer, setUnderground, OVERVIEW, UNDERGROUND_VIEW, initialQuality, saveQuality, savedAutoQuality, saveAutoQuality, type ViewerSetup } from './cesium/viewer';
+import { commuteRoute, formatMyt, mytDate, nextDepartures, ridesUnderground, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
+import { createViewer, setUnderground, overviewFor, UNDERGROUND_VIEW, initialQuality, saveQuality, savedAutoQuality, saveAutoQuality, type ViewerSetup } from './cesium/viewer';
 import { ViaductLayer } from './cesium/viaduct';
 import { QUALITY_CHOICES, autoStep, type Quality, type QualityChoice } from './cesium/environment';
 import { buildGeometry, drawLine, setTrackHandoff, KIND_LABEL } from './cesium/lineLayer';
@@ -11,11 +11,15 @@ import { TrainManager, tripIdFromEntityId } from './cesium/trains';
 import { CameraFollow } from './cesium/follow';
 import { CommuteReplay, type CommuteStatus } from './cesium/commute';
 import { Attribution } from './components/Attribution';
+import { CommutePlanner } from './components/CommutePlanner';
+import { changeCommute, loadCommute, resolveCommute, saveCommute, type CommutePair } from './lib/commutePref';
 
 type Selection = { type: 'station'; id: string } | { type: 'train'; tripId: string } | null;
 
 const SPEEDS = [1, 10, 60, 300];
 const params = new URLSearchParams(location.search);
+const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
+const overview = () => overviewFor(window.innerWidth, window.innerHeight);
 
 /** Parse ?t=YYYY-MM-DDTHH:MM as Malaysia time. */
 function initialTime(): { ms: number; note?: string } {
@@ -51,6 +55,10 @@ export default function App() {
   const [underground, setUndergroundState] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
   const [commute, setCommute] = useState<CommuteStatus>({ state: 'idle' });
+  const [pair, setPair] = useState<CommutePair | null>(null);
+  const pairRef = useRef<CommutePair | null>(null);
+  /** phones start with the panel folded so the map is visible */
+  const [panelOpen, setPanelOpen] = useState(() => !isNarrow());
   const [quality, setQuality] = useState<QualityChoice>(() => initialQuality(params.get('quality')));
   const qualityRef = useRef(quality);
   /** the preset actually in use (Auto resolves to one of these) */
@@ -90,7 +98,7 @@ export default function App() {
         viewer.clock.clockStep = Cesium.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
         viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(start.ms));
         viewer.clock.multiplier = speed;
-        viewer.camera.setView(params.get('view') === 'underground' ? UNDERGROUND_VIEW : OVERVIEW);
+        viewer.camera.setView(params.get('view') === 'underground' ? UNDERGROUND_VIEW : overview());
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
         const lineDs = drawLine(viewer, data, geo);
@@ -121,6 +129,9 @@ export default function App() {
           else setSelection(null);
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
         if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium, env: setup.env, city: setup.city, viaduct, pacer: setup.pacer, perf: setup.perf } });
+        const p0 = resolveCommute(data, params, loadCommute(data.id));
+        pairRef.current = p0;
+        setPair(p0);
         setLine(data);
         setStatus('ready');
         if (params.get('view') === 'underground') { setUnderground(setup, true); setUndergroundState(true); }
@@ -201,21 +212,30 @@ export default function App() {
     return () => { window.clearInterval(id); mon.destroy(); };
   }, [status]);
   const toggleUnderground = () => { const s = setupRef.current; if (!s) return; setUnderground(s, !underground); setUndergroundState(!underground); };
-  const fly = (view: typeof OVERVIEW, ug: boolean) => {
+  const fly = (view: ReturnType<typeof overview>, ug: boolean) => {
     stopCommute();
     const s = setupRef.current; if (!s) return;
     setUnderground(s, ug); setUndergroundState(ug);
     s.viewer.camera.flyTo({ ...view, duration: 2 });
   };
 
-  const startCommute = () => {
-    const s = setupRef.current; const r = replayRef.current; if (!s || !r) return;
-    setUnderground(s, true); setUndergroundState(true);
+  const changePair = (patch: Partial<CommutePair>) => {
+    if (!pairRef.current || !line) return;
+    const next = changeCommute(pairRef.current, patch);
+    pairRef.current = next; setPair(next); saveCommute(line.id, next);
+    if (replayRef.current?.status.state !== 'idle') stopCommute();
+  };
+  /** Ride the first train of the chosen pair leaving at/after fromMs (default: the map clock). */
+  const startCommute = (fromMs?: number) => {
+    const s = setupRef.current; const r = replayRef.current; const p = pairRef.current; if (!s || !r || !p) return;
     setSelection(null);
-    const now = Cesium.JulianDate.toDate(s.viewer.clock.currentTime).getTime();
-    const trip = r.start(now, 1);
-    if (!trip) addNotice('No commute train found in the next few days of the timetable.');
-    else { setSpeed(1); setPlaying(true); }
+    const trip = r.start(fromMs ?? Cesium.JulianDate.toDate(s.viewer.clock.currentTime).getTime(), p.from, p.to, 1);
+    if (!trip) { addNotice('No train found for this ride in the next few days of the timetable.'); return; }
+    const route = commuteRoute(r.line, p.from, p.to);
+    const ug = !!route && ridesUnderground(route.dir, trip.fromStop, trip.toStop);
+    setUnderground(s, ug); setUndergroundState(ug);
+    setSpeed(1); setPlaying(true);
+    if (isNarrow()) setPanelOpen(false);
   };
   const startCommuteRef = useRef(startCommute);
   startCommuteRef.current = startCommute;
@@ -233,22 +253,24 @@ export default function App() {
   const minuteOfDay = clockMs ? Math.round((clockMs - dayStart) / 60000) : 0;
 
   return (
-    <div className="app">
+    <div className={'app' + (commute.state !== 'idle' ? ' riding' : '')}>
       <div ref={container} className="globe" />
 
       {status === 'loading' && <div className="loading"><div className="spinner" /> Loading MRT Kajang Line…</div>}
       {status === 'error' && <div className="loading error">Something went wrong: {error}</div>}
 
-      <header className="panel brand">
+      <header className={'panel brand' + (panelOpen ? '' : ' folded')}>
+        <button className="fold" onClick={() => setPanelOpen(!panelOpen)} aria-expanded={panelOpen} aria-controls="panel-body">{panelOpen ? 'Hide' : 'Plan & settings'}</button>
         <div className="eyebrow"><span className="dot" style={{ background: line?.color ?? '#047940' }} /> {line?.code ?? 'KGL'} · Klang Valley MRT</div>
         <h1>MRT Kajang Line <span className="zh">加影线</span></h1>
+        <div id="panel-body" className="panel-body">
         {line && <p className="stats">{line.stats.lengthKm} km · {line.stats.stations} stations · {line.stats.undergroundKm} km underground</p>}
         <div className="badge" title="Positions are simulated from the published GTFS timetable (frequencies), not live train data.">Schedule-simulated from GTFS · not realtime</div>
         <div className="actions">
-          <button className="primary" onClick={startCommute} disabled={status !== 'ready'}>▶ My commute: Muzium Negara → Semantan</button>
+          {line && pair && clockMs > 0 && <CommutePlanner line={line} pair={pair} clockMs={clockMs} onChange={changePair} onRide={startCommute} onNow={goNow} />}
           <div className="row">
-            <button onClick={() => fly(OVERVIEW, false)} disabled={status !== 'ready'}>Overview</button>
-            <button onClick={() => fly(UNDERGROUND_VIEW, true)} disabled={status !== 'ready'}>Underground section</button>
+            <button onClick={() => { fly(overview(), false); if (isNarrow()) setPanelOpen(false); }} disabled={status !== 'ready'}>Overview</button>
+            <button onClick={() => { fly(UNDERGROUND_VIEW, true); if (isNarrow()) setPanelOpen(false); }} disabled={status !== 'ready'}>Underground section</button>
           </div>
           <label className="toggle">
             <input type="checkbox" checked={underground} onChange={toggleUnderground} disabled={status !== 'ready'} />
@@ -268,6 +290,7 @@ export default function App() {
           <li><i className="sw station" /> Station</li>
           <li><i className="sw train" /> Train</li>
         </ul>
+        </div>
       </header>
 
       {notices.length > 0 && (
@@ -282,7 +305,7 @@ export default function App() {
       )}
 
       {commute.state !== 'idle' && commute.trip && line && (
-        <CommuteHud status={commute} onExit={stopCommute} onReplay={startCommute} onToggleFollow={toggleCommuteFollow} departLabel={formatMyt(commute.trip.departMs)} />
+        <CommuteHud line={line} status={commute} onExit={stopCommute} onReplay={() => startCommute()} onToggleFollow={toggleCommuteFollow} departLabel={formatMyt(commute.trip.departMs)} />
       )}
 
       {followTrip && commute.state === 'idle' && line && (
@@ -294,7 +317,7 @@ export default function App() {
       )}
 
       {selection && line && (
-        <InfoPanel line={line} selection={selection} clockMs={clockMs} trains={trainsRef.current} onClose={() => setSelection(null)}
+        <InfoPanel line={line} selection={selection} clockMs={clockMs} trains={trainsRef.current} onClose={() => setSelection(null)} onCommute={(patch) => { changePair(patch); setPanelOpen(true); if (isNarrow()) setSelection(null); }}
           following={followTrip} onFollow={(id) => { if (followTrip === id) followRef.current?.release(); else { if (replayRef.current?.status.state !== 'idle') { replayRef.current?.stop(); setCommute({ state: 'idle' }); } followRef.current?.follow(id, { pitchDeg: -20, range: 220 }); } }}
           onFly={(lon, lat, h) => { stopCommute(); viewer()?.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat - 0.006, Math.max(500, h + 600)), orientation: { heading: 0, pitch: Cesium.Math.toRadians(-40), roll: 0 }, duration: 1.6 }); }} />
       )}
@@ -329,17 +352,20 @@ export default function App() {
   );
 }
 
-function CommuteHud({ status, onExit, onReplay, onToggleFollow, departLabel }: { status: CommuteStatus; onExit: () => void; onReplay: () => void; onToggleFollow: () => void; departLabel: string }) {
+function CommuteHud({ line, status, onExit, onReplay, onToggleFollow, departLabel }: { line: LineData; status: CommuteStatus; onExit: () => void; onReplay: () => void; onToggleFollow: () => void; departLabel: string }) {
+  const stops = status.trip ? line.directions[status.trip.trip.directionId].stops : [];
+  const nameOf = (k: number | undefined) => line.stations.find((s) => s.id === stops[k ?? -1]?.stopId)?.name ?? '';
+  const from = nameOf(status.trip?.fromStop); const to = nameOf(status.trip?.toStop);
   const pct = status.totalS ? Math.min(100, ((status.elapsedS ?? 0) / status.totalS) * 100) : 0;
   const h = status.heightM ?? 0;
   const where = h < -2 ? 'In tunnel · ' + Math.round(-h) + ' m below street (approx.)' : h > 2 ? 'On viaduct · ' + Math.round(h) + ' m above street (approx.)' : 'Portal ramp · near street level';
   const mmss = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   return (
     <div className="panel hud">
-      <div className="eyebrow">My commute · train dep. {departLabel} MYT</div>
-      <h2>Muzium Negara → Semantan</h2>
+      <div className="eyebrow">Ride · dep. {departLabel} · arr. {status.trip ? formatMyt(status.trip.arriveMs) : ''} MYT</div>
+      <h2>{from} → {to}</h2>
       {status.state === 'arrived' ? (
-        <p className="big">Arrived at Semantan. Have a good day at work.</p>
+        <p className="big">Arrived at {to}.</p>
       ) : (
         <>
           <p className="big">{where}</p>
@@ -353,7 +379,7 @@ function CommuteHud({ status, onExit, onReplay, onToggleFollow, departLabel }: {
           <button className={status.following ? 'on' : ''} onClick={onToggleFollow} aria-pressed={!!status.following}>{status.following ? '◉ Following train · stop' : '○ Follow train'}</button>
         </div>
       )}
-      {status.state === 'playing' && <p className="muted small">{status.following ? 'Scroll/pinch to zoom, right-drag or Ctrl+drag to orbit. Drag the map to look around on your own.' : 'Free camera: the replay keeps running.'}</p>}
+      {status.state === 'playing' && <p className="muted small">{status.following ? 'Scroll/pinch to zoom, right-drag or Ctrl+drag to orbit. Drag the map to look around. Long ride? Pick 10× below.' : 'Free camera: the replay keeps running.'}</p>}
       <div className="row">
         <button onClick={onReplay}>↺ Replay (next train)</button>
         <button onClick={onExit}>Exit</button>
@@ -362,9 +388,9 @@ function CommuteHud({ status, onExit, onReplay, onToggleFollow, departLabel }: {
   );
 }
 
-function InfoPanel({ line, selection, clockMs, trains, onClose, onFly, following, onFollow }: {
+function InfoPanel({ line, selection, clockMs, trains, onClose, onFly, following, onFollow, onCommute }: {
   line: LineData; selection: NonNullable<Selection>; clockMs: number; trains: TrainManager | null; onClose: () => void; onFly: (lon: number, lat: number, h: number) => void;
-  following: string | null; onFollow: (tripId: string) => void;
+  following: string | null; onFollow: (tripId: string) => void; onCommute: (patch: Partial<CommutePair>) => void;
 }) {
   if (selection.type === 'station') {
     const s = line.stations.find((x) => x.id === selection.id);
@@ -385,6 +411,10 @@ function InfoPanel({ line, selection, clockMs, trains, onClose, onFly, following
             <span>{times.map((t) => formatMyt(t.ms)).join(' · ')}</span>
           </div>
         ))}
+        <div className="row">
+          <button onClick={() => onCommute({ from: s.id })}>Start here</button>
+          <button onClick={() => onCommute({ to: s.id })}>Go here</button>
+        </div>
         <button onClick={() => onFly(s.lon, s.lat, s.height)}>Fly to station</button>
       </aside>
     );

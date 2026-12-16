@@ -23,12 +23,12 @@ export class CommuteReplay {
   status: CommuteStatus = { state: 'idle' };
   onEnd: (() => void) | null = null;
 
-  constructor(private viewer: Cesium.Viewer, private line: LineData, private trains: TrainManager, private follow: CameraFollow) {}
+  constructor(private viewer: Cesium.Viewer, readonly line: LineData, private trains: TrainManager, private follow: CameraFollow) {}
 
-  /** Start on the next commute train leaving at/after fromMs. */
-  start(fromMs: number, multiplier = 1): CommuteTrip | null {
+  /** Start on the next train between two stations leaving at/after fromMs. */
+  start(fromMs: number, from: string, to: string, multiplier = 1): CommuteTrip | null {
     this.stop();
-    const trip = findCommuteTrip(this.line, fromMs);
+    const trip = findCommuteTrip(this.line, fromMs, from, to);
     if (!trip) return null;
     this.trip = trip;
     const clock = this.viewer.clock;

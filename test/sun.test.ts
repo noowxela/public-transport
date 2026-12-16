@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nightFactor, solarPosition, sunEnu } from '../src/lib/sun';
+import { imageryLook, nightFactor, solarPosition, sunEnu } from '../src/lib/sun';
 
 const myt = (iso: string) => Date.parse(iso + '+08:00');
 
@@ -18,6 +18,12 @@ describe('sun', () => {
     expect(am.azimuth).toBeGreaterThan(105);
     expect(am.azimuth).toBeLessThan(120);
     expect(solarPosition(myt('2026-12-15T21:00:00'), 3.12, 101.69).elevation).toBeLessThan(-25);
+  });
+
+  it('keeps the night map readable from above and darker near the street', () => {
+    expect(imageryLook(0, 500)).toEqual({ brightness: 1, gamma: 1, saturation: 1 });
+    expect(imageryLook(1, 31000).brightness).toBeCloseTo(0.64);
+    expect(imageryLook(1, 500).brightness).toBeCloseTo(0.48);
   });
 
   it('maps elevation to a night factor and an ENU unit vector', () => {

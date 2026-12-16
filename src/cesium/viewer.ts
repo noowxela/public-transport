@@ -160,6 +160,9 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     window.clearInterval(watchdog);
     setup.onRenderError?.('Rendering stopped after repeated errors. Reload the page or pick a lower Graphics preset.');
   }, 1000);
+  // From far away terrain tiles are coarser than the viaduct is high and swallow parts of the line and its stations,
+  // so only depth-test against terrain when the camera is low enough for hills to matter.
+  scene.preRender.addEventListener(() => { scene.globe.depthTestAgainstTerrain = viewer.camera.positionCartographic.height < 15000; });
   // In see-through mode the camera may go under the street; keep it from sinking out of sight.
   scene.preRender.addEventListener(() => {
     if (!scene.globe.translucency.enabled || !Cesium.Matrix4.equals(viewer.camera.transform, Cesium.Matrix4.IDENTITY)) return;
@@ -187,7 +190,15 @@ export const OVERVIEW = {
   orientation: { heading: Cesium.Math.toRadians(-8), pitch: Cesium.Math.toRadians(-42), roll: 0 },
 };
 
+/** Overview for tall, narrow windows (phones): straight above and higher, so the whole line fits across the screen. */
+export const OVERVIEW_PORTRAIT = {
+  destination: Cesium.Cartesian3.fromDegrees(101.682, 3.04, 88000),
+  orientation: { heading: 0, pitch: Cesium.Math.toRadians(-89), roll: 0 },
+};
+export const overviewFor = (w: number, h: number) => (w / h < 0.8 ? OVERVIEW_PORTRAIT : OVERVIEW);
+
+/** Pasar Seni, Merdeka and the tunnels between them, seen through the ground from the south. */
 export const UNDERGROUND_VIEW = {
-  destination: Cesium.Cartesian3.fromDegrees(101.6925, 3.1318, 230),
-  orientation: { heading: Cesium.Math.toRadians(-20), pitch: Cesium.Math.toRadians(-12), roll: 0 },
+  destination: Cesium.Cartesian3.fromDegrees(101.7025, 3.1312, 1050),
+  orientation: { heading: Cesium.Math.toRadians(-12), pitch: Cesium.Math.toRadians(-42), roll: 0 },
 };
