@@ -94,7 +94,7 @@ export class MapFlags {
     const w = scene.canvas.clientWidth; const h = scene.canvas.clientHeight;
     // riding along: the next stations; over the city: this part of town; from high up: the whole line
     const up = camera.positionCartographic.height;
-    const reach = Math.max(1800, Math.min(6500, up * 7), up * 2.6);
+    const reach = Math.max(1800, Math.min(7000, up * 10), up * 2.6);
     let count = 0;
     for (const f of this.flags) {
       f.dist = Cesium.Cartesian3.distance(camera.positionWC, f.station.position);

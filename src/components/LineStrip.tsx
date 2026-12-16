@@ -83,8 +83,8 @@ export function LineStrip({ line, pair, clockMs, trips, selected, onStation }: {
                 const dir = line.directions[t.directionId];
                 const d = onDirection0(line, t.directionId, progressAt(dir, (clockMs - t.startMs) / 1000).d);
                 const s = t.directionId === '0' ? 1 : -1;
-                const x = section.x(d); const y = section.y(d) + 11 * s;
-                return <path key={t.id} d={`M${f(x - 4.5 * s)} ${f(y - 4.5)}L${f(x + 5 * s)} ${f(y)}L${f(x - 4.5 * s)} ${f(y + 4.5)}Z`} />;
+                const x = section.x(d); const y = section.y(d) + 9.5 * s;
+                return <path key={t.id} d={`M${f(x - 4.5 * s)} ${f(y - 4)}L${f(x + 5 * s)} ${f(y)}L${f(x - 4.5 * s)} ${f(y + 4)}Z`} />;
               })}
             </g>
             {!phone && <text className="note" x="8" y={street + 17}>Street level</text>}
