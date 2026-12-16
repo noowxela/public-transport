@@ -135,19 +135,41 @@ export function nextDepartures(line: LineData, stationId: string, nowMs: number,
 
 export interface CommuteTrip { trip: Trip; departMs: number; arriveMs: number; fromStop: number; toStop: number }
 
-/** First trip in the commute direction that leaves the commute origin at or after fromMs. */
-export function findCommuteTrip(line: LineData, fromMs: number): CommuteTrip | null {
-  const c = line.commute;
-  const dir = line.directions[c.directionId];
-  const fromStop = dir.stops.findIndex((s) => s.stopId === c.from);
-  const toStop = dir.stops.findIndex((s) => s.stopId === c.to);
-  if (fromStop < 0 || toStop <= fromStop) return null;
-  const from = dir.stops[fromStop]; const to = dir.stops[toStop];
-  for (let day = 0; day < 3; day++) {
-    const windowStart = fromMs + day * DAY_MS;
-    const trips = tripsInWindow(line, windowStart, windowStart + DAY_MS).filter((t) => t.directionId === c.directionId);
-    const hit = trips.find((t) => t.startMs + from.dep * 1000 >= fromMs);
-    if (hit) return { trip: hit, departMs: hit.startMs + from.dep * 1000, arriveMs: hit.startMs + to.arr * 1000, fromStop, toStop };
+/** The direction that runs from one station to another, with the stop indices, or null (same or unknown station). */
+export function commuteRoute(line: LineData, from: string, to: string): { dir: Direction; fromStop: number; toStop: number } | null {
+  for (const dir of Object.values(line.directions)) {
+    const fromStop = dir.stops.findIndex((s) => s.stopId === from);
+    const toStop = dir.stops.findIndex((s) => s.stopId === to);
+    if (fromStop >= 0 && toStop > fromStop) return { dir, fromStop, toStop };
   }
   return null;
+}
+
+/** The next `count` trains between two stations that leave at or after fromMs (looks up to three days ahead). */
+export function nextCommuteTrips(line: LineData, from: string, to: string, fromMs: number, count = 3): CommuteTrip[] {
+  const route = commuteRoute(line, from, to);
+  if (!route) return [];
+  const { dir, fromStop, toStop } = route;
+  const out = new Map<string, CommuteTrip>();
+  for (let day = 0; day < 3 && out.size < count; day++) {
+    const windowStart = fromMs + day * DAY_MS;
+    for (const trip of tripsInWindow(line, windowStart, windowStart + DAY_MS)) {
+      const departMs = trip.startMs + dir.stops[fromStop].dep * 1000;
+      if (trip.directionId !== dir.directionId || departMs < fromMs || out.has(trip.id)) continue;
+      out.set(trip.id, { trip, departMs, arriveMs: trip.startMs + dir.stops[toStop].arr * 1000, fromStop, toStop });
+      if (out.size >= count) break;
+    }
+  }
+  return [...out.values()];
+}
+
+/** First train at or after fromMs; defaults to the line's configured commute. */
+export function findCommuteTrip(line: LineData, fromMs: number, from = line.commute.from, to = line.commute.to): CommuteTrip | null {
+  return nextCommuteTrips(line, from, to, fromMs, 1)[0] ?? null;
+}
+
+/** Does the ride between two stops touch a tunnel or cut-and-cover section? */
+export function ridesUnderground(dir: Direction, fromStop: number, toStop: number): boolean {
+  const a = dir.stops[fromStop].i; const b = dir.stops[toStop].i;
+  return dir.kinds.some(([kind, i, j]) => (kind === 'tunnel' || kind === 'cutting') && i <= b && j >= a);
 }

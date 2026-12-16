@@ -187,6 +187,13 @@ export const OVERVIEW = {
   orientation: { heading: Cesium.Math.toRadians(-8), pitch: Cesium.Math.toRadians(-42), roll: 0 },
 };
 
+/** Overview for tall, narrow windows (phones): straight above and higher, so the whole line fits across the screen. */
+export const OVERVIEW_PORTRAIT = {
+  destination: Cesium.Cartesian3.fromDegrees(101.682, 3.04, 88000),
+  orientation: { heading: 0, pitch: Cesium.Math.toRadians(-89), roll: 0 },
+};
+export const overviewFor = (w: number, h: number) => (w / h < 0.8 ? OVERVIEW_PORTRAIT : OVERVIEW);
+
 export const UNDERGROUND_VIEW = {
   destination: Cesium.Cartesian3.fromDegrees(101.6925, 3.1318, 230),
   orientation: { heading: Cesium.Math.toRadians(-20), pitch: Cesium.Math.toRadians(-12), roll: 0 },

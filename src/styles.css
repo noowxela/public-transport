@@ -95,15 +95,6 @@ input[type=date] { font: inherit; font-size: 12px; color: var(--text); backgroun
 .spinner { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,.15); border-top-color: var(--line); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-@media (max-width: 900px) {
-  .brand { width: calc(100% - 32px); }
-  .legend { display: none; }
-  .info, .hud { top: auto; bottom: 170px; left: 16px; right: 16px; width: auto; }
-  .notices { top: auto; bottom: 100px; width: calc(100% - 32px); }
-  .timebar { flex-wrap: wrap; bottom: 30px; }
-  .attribution { display: none; }
-}
-
 .hint { font-size: 11.5px; color: var(--muted); margin: 10px 0 0; line-height: 1.4; }
 .small { font-size: 11.5px; }
 .row.follow { margin-top: 8px; }
@@ -112,7 +103,6 @@ input[type=date] { font: inherit; font-size: 12px; color: var(--text); backgroun
 .followchip { left: 50%; transform: translateX(-50%); bottom: 100px; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; font-size: 12.5px; white-space: nowrap; }
 .followchip .muted { font-size: 11.5px; }
 .dot.live { width: 8px; height: 8px; background: var(--accent); box-shadow: 0 0 0 3px rgba(255,210,63,.25); }
-@media (max-width: 900px) { .followchip .muted { display: none; } }
 
 .quality { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #9fb1aa); }
 .quality select { flex: 1; min-width: 0; background: rgba(255,255,255,0.06); color: inherit; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 5px 6px; font: inherit; }
@@ -120,3 +110,51 @@ input[type=date] { font: inherit; font-size: 12px; color: var(--text); backgroun
 
 .fpsbox { position: absolute; right: 12px; top: 12px; padding: 8px 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; z-index: 5; pointer-events: none; }
 .fpsbox b { font-size: 14px; }
+
+/* Ride planner */
+.planner { display: grid; gap: 8px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--border); }
+.planner .stops { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; }
+.planner label { grid-column: 1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); min-width: 0; }
+.planner label span { width: 32px; }
+.planner select { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text); background: rgba(255,255,255,.07); border: 1px solid var(--border); border-radius: 8px; padding: 7px 6px; }
+.planner select option { color: #111; }
+.planner .swap { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; width: 38px; padding: 0; font-size: 16px; }
+.trips { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+.trips button { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; }
+.trips span { font-size: 12px; color: var(--muted); }
+.planner .link { font-size: inherit; }
+.info .row { margin: 8px 0 0; }
+
+.brand { max-height: calc(100% - 130px); overflow-y: auto; }
+.fold { display: none; }
+
+@media (max-width: 900px) {
+  .brand { top: 10px; left: 10px; width: calc(100% - 20px); padding: 12px 14px; max-height: calc(100% - 240px); z-index: 3; }
+  .brand .fold { display: block; float: right; min-height: 40px; }
+  .brand.folded .panel-body { display: none; }
+  h1 { font-size: 18px; }
+  h1 .zh { font-size: 15px; }
+  .brand button, .planner select, .timebar button { min-height: 40px; }
+  .brand button.link { min-height: 0; }
+  .legend { display: none; }
+  .info, .hud { top: auto; bottom: 184px; left: 10px; right: 10px; width: auto; padding: 12px 14px; max-height: 45%; overflow-y: auto; }
+  .notices { top: 84px; bottom: auto; width: calc(100% - 20px); min-width: 0; z-index: 2; }
+  .timebar { flex-wrap: wrap; bottom: 30px; gap: 8px 10px; width: calc(100% - 20px); padding: 10px; }
+  .timebar .count { margin-left: auto; }
+  /* credits stay reachable on phones: the timetable (CC BY) and OSM (ODbL) data need attribution */
+  .attribution, .timebar ~ .attribution { right: 10px; bottom: 184px; max-width: calc(100% - 20px); max-height: 50%; overflow-y: auto; }
+  .info ~ .attribution, .hud ~ .attribution { display: none; }
+  .followchip { bottom: 230px; }
+  .followchip .muted { display: none; }
+}
+
+/* Riding on a phone: keep the train visible between a short ride card and a short time bar. */
+@media (max-width: 900px) {
+  .brand:not(.folded) { background: rgba(14, 20, 18, .97); }
+  .app.riding .timebar input[type=date], .app.riding .timebar > button:not(.icon), .app.riding .timebar .count { display: none; }
+  .app.riding .hud { bottom: 138px; }
+  .hud .small { display: none; }
+  .hud .big { font-size: 13.5px; margin: 2px 0; }
+  .hud h2 { font-size: 16px; margin: 2px 0; }
+  .hud .progress { margin: 6px 0 4px; }
+}

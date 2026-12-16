@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { nightFactor, smoothstep, solarPosition, sunEnu } from '../lib/sun';
+import { imageryLook, nightFactor, smoothstep, solarPosition, sunEnu } from '../lib/sun';
 import type { CityLook } from './city';
 
 export type Quality = 'low' | 'balanced' | 'high';
@@ -88,7 +88,7 @@ export class Environment {
     const sm = viewer.shadowMap;
     sm.darkness = 0.45;
     sm.fadingEnabled = true;
-    this.remove = scene.preRender.addEventListener(() => this.tick());
+    this.remove = scene.preRender.addEventListener(() => { this.tick(); this.updateImagery(); });
   }
 
   private toWorld(local: Cesium.Cartesian3) {
@@ -146,10 +146,18 @@ export class Environment {
     const c = Cesium.Color.lerp(DAY, LOW_SUN, warm, new Cesium.Color());
     this.light.color = Cesium.Color.lerp(c, MOON, night, new Cesium.Color());
     this.light.intensity = 2.2 * (1 - night) + 0.32 * night;
-    if (this.imagery) { this.imagery.brightness = 1 - 0.72 * night; this.imagery.saturation = 1 - 0.5 * night; }
     const q = qualitySettings(this.quality);
     this.viewer.shadows = q.shadows && night < 0.5;
     if (this.city) this.city.night = night;
+  }
+
+  /** Night dimming depends on the camera height, so it runs per rendered frame (three number assignments). */
+  private updateImagery() {
+    if (!this.imagery) return;
+    const look = imageryLook(this.night, this.viewer.camera.positionCartographic.height);
+    this.imagery.brightness = look.brightness;
+    this.imagery.gamma = look.gamma;
+    this.imagery.saturation = look.saturation;
   }
 
   destroy() { this.remove(); }
