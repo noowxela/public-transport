@@ -127,7 +127,8 @@ export class ViaductLayer {
   /** loaded chunk count (for tests / debug) */
   get loaded() { return this.chunks.filter((c) => c.prim).length; }
 
-  constructor(private viewer: Cesium.Viewer, line: LineData, geo: Geometry, textureUrl: string) {
+  /** The deck and piers go into `base`, which is drawn before the route line and the trains. */
+  constructor(private viewer: Cesium.Viewer, line: LineData, geo: Geometry, textureUrl: string, private base: Cesium.PrimitiveCollection) {
     const { deck, piers } = viaductMeshes(line, geo);
     const concrete = new Cesium.MaterialAppearance({
       material: Cesium.Material.fromType('Image', { image: textureUrl, color: Cesium.Color.fromCssColorString('#f2f0ea') }),
@@ -137,7 +138,7 @@ export class ViaductLayer {
     });
     for (const m of [deck, piers]) {
       if (!vertexCount(m)) continue;
-      this.prims.push(viewer.scene.primitives.add(new Cesium.Primitive({
+      this.prims.push(base.add(new Cesium.Primitive({
         geometryInstances: new Cesium.GeometryInstance({ geometry: toCesiumGeometry(m, true) }),
         appearance: concrete,
         asynchronous: false,
@@ -196,7 +197,7 @@ export class ViaductLayer {
 
   destroy() {
     this.remove();
-    for (const p of this.prims) this.viewer.scene.primitives.remove(p);
+    for (const p of this.prims) this.base.remove(p);
     for (const c of this.chunks) if (c.prim) this.viewer.scene.primitives.remove(c.prim);
   }
 }

@@ -1,25 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Cesium from 'cesium';
 import type { LineData } from './lib/types';
-import { commuteRoute, formatMyt, mytDate, nextDepartures, ridesUnderground, progressAt, kindAt, serviceDayStart, servicesOn, MYT_OFFSET_MS } from './lib/schedule';
-import { createViewer, setUnderground, overviewFor, UNDERGROUND_VIEW, initialQuality, saveQuality, savedAutoQuality, saveAutoQuality, type ViewerSetup } from './cesium/viewer';
+import { formatMyt, mytDate, serviceDayStart, servicesOn, tripsInWindow, MYT_OFFSET_MS } from './lib/schedule';
+import { nightFactor, solarPosition } from './lib/sun';
+import { rideView, stationView, tunnelView, wholeLineView, SKYLINE, type Panels, type View } from './lib/views';
+import { changeCommute, loadCommute, resolveCommute, saveCommute, type CommutePair } from './lib/commutePref';
+import { createViewer, setSeeThrough, initialQuality, saveQuality, savedAutoQuality, saveAutoQuality, type ViewerSetup } from './cesium/viewer';
+import { cameraFor } from './cesium/views';
+import { autoStep, type Quality, type QualityChoice } from './cesium/environment';
+import { buildGeometry, drawLine, offsetUp } from './cesium/lineLayer';
+import { RouteLayer } from './cesium/route';
 import { ViaductLayer } from './cesium/viaduct';
-import { QUALITY_CHOICES, autoStep, type Quality, type QualityChoice } from './cesium/environment';
-import { buildGeometry, drawLine, setTrackHandoff, KIND_LABEL } from './cesium/lineLayer';
-import { PerfMonitor, type PerfSnapshot } from './cesium/perfMonitor';
 import { TrainManager, tripIdFromEntityId } from './cesium/trains';
 import { CameraFollow } from './cesium/follow';
 import { CommuteReplay, type CommuteStatus } from './cesium/commute';
-import { Attribution } from './components/Attribution';
-import { CommutePlanner } from './components/CommutePlanner';
-import { changeCommute, loadCommute, resolveCommute, saveCommute, type CommutePair } from './lib/commutePref';
+import { MapFlags } from './cesium/flags';
+import { PerfMonitor, type PerfSnapshot } from './cesium/perfMonitor';
+import { useMedia, useSize } from './components/useSize';
+import { TimeBox } from './components/TimeBox';
+import { MapOptions, ViewButtons, type ViewName } from './components/MapControls';
+import { Credits } from './components/Credits';
+import { LineStrip } from './components/LineStrip';
+import { RideStrip } from './components/RideStrip';
+import { RideChooser, RideStatus, StationCard, TrainCard } from './components/RidePanel';
+import { CloseIcon } from './components/icons';
 
 type Selection = { type: 'station'; id: string } | { type: 'train'; tripId: string } | null;
 
-const SPEEDS = [1, 10, 60, 300];
+/** One column: map on top, panel below. Must match the media query in styles.css. */
+const PHONE = '(max-width: 759px)';
 const params = new URLSearchParams(location.search);
-const isNarrow = () => window.matchMedia('(max-width: 900px)').matches;
-const overview = () => overviewFor(window.innerWidth, window.innerHeight);
 
 /** Parse ?t=YYYY-MM-DDTHH:MM as Malaysia time. */
 function initialTime(): { ms: number; note?: string } {
@@ -31,19 +41,26 @@ function initialTime(): { ms: number; note?: string } {
   const now = Date.now();
   const hhmm = formatMyt(now);
   if (hhmm >= '00:30' && hhmm < '06:00') {
-    return { ms: serviceDayStart(mytDate(now)) + 8 * 3600 * 1000, note: 'No trains run between 00:30 and 06:00, so the clock starts at 08:00 MYT.' };
+    return { ms: serviceDayStart(mytDate(now)) + 8 * 3600 * 1000, note: 'No trains run between 00:30 and 06:00, so the map starts at 08:00.' };
   }
   return { ms: now };
 }
 
 export default function App() {
+  const stage = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
+  const flagHost = useRef<HTMLDivElement>(null);
   const credits = useRef<HTMLDivElement>(null);
   const setupRef = useRef<ViewerSetup | null>(null);
   const trainsRef = useRef<TrainManager | null>(null);
   const replayRef = useRef<CommuteReplay | null>(null);
   const followRef = useRef<CameraFollow | null>(null);
-  const [followTrip, setFollowTrip] = useState<string | null>(null);
+  const routeRef = useRef<RouteLayer | null>(null);
+  const flagsRef = useRef<MapFlags | null>(null);
+  const lineRef = useRef<LineData | null>(null);
+  const pairRef = useRef<CommutePair | null>(null);
+  const viewRef = useRef<ViewName | null>('ride');
+
   const [line, setLine] = useState<LineData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -52,21 +69,44 @@ export default function App() {
   const [clockMs, setClockMs] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(Number(params.get('speed')) || 10);
-  const [underground, setUndergroundState] = useState(false);
+  const [view, setViewState] = useState<ViewName | null>('ride');
+  /** "See through the ground" switched on by the user or by the tunnel view */
+  const [seeThrough, setSeeThroughState] = useState(false);
+  /** the followed train is under the street, which needs a see-through ground of its own */
+  const [trainUnder, setTrainUnder] = useState(false);
+  const [followTrip, setFollowTrip] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [commute, setCommute] = useState<CommuteStatus>({ state: 'idle' });
   const [pair, setPair] = useState<CommutePair | null>(null);
-  const pairRef = useRef<CommutePair | null>(null);
-  /** phones start with the panel folded so the map is visible */
-  const [panelOpen, setPanelOpen] = useState(() => !isNarrow());
   const [quality, setQuality] = useState<QualityChoice>(() => initialQuality(params.get('quality')));
   const qualityRef = useRef(quality);
   /** the preset actually in use (Auto resolves to one of these) */
   const [effective, setEffective] = useState<Quality | null>(null);
   const [autoBusy, setAutoBusy] = useState(false);
   const [perfStats, setPerfStats] = useState<PerfSnapshot | null>(null);
+  const [timeOpen, setTimeOpen] = useState(false);
+  const phone = useMedia(PHONE);
+  const stageSize = useSize(stage);
 
+  const ready = status === 'ready';
+  const riding = commute.state !== 'idle' && !!commute.trip;
   const addNotice = useCallback((n: string) => setNotices((xs) => (xs.includes(n) ? xs : [...xs, n])), []);
+  const setView = (v: ViewName | null) => { viewRef.current = v; setViewState(v); };
+
+  /** Size of the map and of the boxes over it. The clock counts at full height: during a ride it is folded. */
+  const panels = (): Panels => {
+    const el = stage.current!; const area = el.getBoundingClientRect();
+    const box = (selector: string) => { const r = el.querySelector(selector)?.getBoundingClientRect(); return r?.width ? { x: r.left - area.left, y: r.top - area.top, w: r.width, h: r.height } : null; };
+    const clock = box('.chip') ?? box('.timebox');
+    if (clock && clock.w > 200) clock.h = Math.max(clock.h, 202);
+    return { w: Math.max(1, el.clientWidth), h: Math.max(1, el.clientHeight), sign: box('.sign'), clock, foot: box('.chip') ? 24 : 60 };
+  };
+  const portrait = () => { const { w, h } = panels(); return w / h < 1.15; };
+  const viewFor = (v: ViewName): View | null => {
+    const l = lineRef.current; const p = pairRef.current;
+    if (!l || !p) return null;
+    return v === 'ride' ? rideView(l, p.from, p.to, portrait()) : v === 'line' ? wholeLineView(l) : tunnelView(l);
+  };
 
   // Boot: viewer, data, geometry, trains.
   useEffect(() => {
@@ -76,14 +116,25 @@ export default function App() {
       try {
         const token = (import.meta.env.VITE_CESIUM_ION_TOKEN as string | undefined)?.trim() || undefined;
         const res = await fetch(import.meta.env.BASE_URL + 'data/lines/kajang/line.json');
-        if (!res.ok) throw new Error('Could not load line data (HTTP ' + res.status + ')');
+        if (!res.ok) throw new Error('the line data did not load (HTTP ' + res.status + ')');
         const data = (await res.json()) as LineData;
         if (cancelled || !container.current || !credits.current) return;
+        // The panel works from the timetable alone, so show it while the map is still loading.
+        const start = initialTime();
+        if (start.note) addNotice(start.note);
+        const p0 = resolveCommute(data, params, loadCommute(data.id));
+        lineRef.current = data; pairRef.current = p0;
+        setClockMs(start.ms); setPair(p0); setLine(data);
+
         const setup = await createViewer(container.current, credits.current, token);
         if (cancelled) { setup.viewer.destroy(); return; }
         setupRef.current = setup;
+        const { viewer } = setup;
         let viaduct: ViaductLayer | null = null;
-        destroy = () => { followRef.current?.destroy(); trainsRef.current?.destroy(); viaduct?.destroy(); setup.env.destroy(); setup.city?.destroy(); if (!setup.viewer.isDestroyed()) setup.viewer.destroy(); };
+        destroy = () => {
+          flagsRef.current?.destroy(); followRef.current?.destroy(); trainsRef.current?.destroy(); routeRef.current?.destroy(); viaduct?.destroy(); setup.env.destroy(); setup.city?.destroy();
+          if (!viewer.isDestroyed()) viewer.destroy();
+        };
         setup.onRenderError = addNotice;
         const q0 = qualityRef.current;
         const start0: Quality = q0 === 'auto' ? savedAutoQuality() ?? 'balanced' : q0;
@@ -91,51 +142,78 @@ export default function App() {
         setEffective(start0);
         setHasIon(setup.hasIon);
         setup.warnings.forEach(addNotice);
-        if (!setup.hasIon) addNotice('No Cesium ion token: showing a flat 2D map without terrain or 3D buildings. Set VITE_CESIUM_ION_TOKEN to enable Cesium World Terrain + OSM Buildings.');
-        const { viewer } = setup;
-        const start = initialTime();
-        if (start.note) addNotice(start.note);
+        if (!setup.hasIon) addNotice('No Cesium ion token, so this is a flat map without terrain or 3D buildings. Set VITE_CESIUM_ION_TOKEN to get them.');
         viewer.clock.clockStep = Cesium.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
         viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(start.ms));
         viewer.clock.multiplier = speed;
-        viewer.camera.setView(params.get('view') === 'underground' ? UNDERGROUND_VIEW : overview());
+        const first: ViewName = params.get('view') === 'underground' ? 'tunnels' : params.get('view') === 'line' ? 'line' : 'ride';
+        setView(first);
+        viewer.camera.setView(cameraFor(viewer, viewFor(first)!, panels()));
+        if (first === 'tunnels') setSeeThroughState(true);
+
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
-        const lineDs = drawLine(viewer, data, geo);
-        viaduct = new ViaductLayer(viewer, data, geo, import.meta.env.BASE_URL + 'textures/concrete.png');
+        // Drawn in this order within the opaque pass: viaduct, route line, trains (see route.ts).
+        const base = viewer.scene.primitives.add(new Cesium.PrimitiveCollection(), 0) as Cesium.PrimitiveCollection;
+        drawLine(viewer, data, geo);
+        viaduct = new ViaductLayer(viewer, data, geo, import.meta.env.BASE_URL + 'textures/concrete.png', base);
+        const route = new RouteLayer(data, geo);
+        base.add(route.root);
+        route.setRide(p0.from, p0.to);
+        routeRef.current = route;
         const trains = new TrainManager(viewer, data, geo, import.meta.env.BASE_URL + 'models/');
         trains.update(start.ms, true);
+        trainsRef.current = trains;
         const applyPreset = (st: typeof setup.env.settings) => {
           trains.nearM = st.trainNearM;
           if (viaduct) { viaduct.showM = st.detailShowM; viaduct.loadM = st.detailLoadM; }
-          setTrackHandoff(lineDs, st.detailShowM * 0.9);
+          route.setNear(st.detailShowM * 0.9);
           viewer.scene.requestRender();
         };
         setup.env.listeners.push(applyPreset);
         applyPreset(setup.env.settings);
-        trainsRef.current = trains;
+        viewer.scene.preRender.addEventListener(() => route.setNight(setup.env.night > 0.5));
+
+        const stops = data.directions['0'].stops;
+        const flags = new MapFlags(viewer, flagHost.current!, data.stations.map((s) => ({ id: s.id, name: s.name, position: geo.centre[stops.find((q) => q.stopId === s.id)!.i] })));
+        flagsRef.current = flags;
+        flags.path = (a, b) => { const i = stops.find((q) => q.stopId === a)?.i ?? 0; const j = stops.find((q) => q.stopId === b)?.i ?? 0; return geo.centre.slice(Math.min(i, j), Math.max(i, j) + 1); };
         const follow = new CameraFollow(viewer, trains);
         follow.onChange = () => setFollowTrip(follow.tripId);
+        follow.onUnder = setTrainUnder;
+        follow.onTrain = (at, under) => {
+          setup.city?.setClearView(at, under ? 130 : 45);
+          flags.trainPosition = at && offsetUp(at, 4);
+        };
         followRef.current = follow;
         const replay = new CommuteReplay(viewer, data, trains, follow);
         replay.onEnd = () => setPlaying(false);
         replayRef.current = replay;
+
+        const { canvas } = viewer.scene;
         viewer.screenSpaceEventHandler.setInputAction((e: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
+          const flag = flags.hit(e.position.x, e.position.y);
+          if (flag) { setSelection({ type: 'station', id: flag }); return; }
           const picked = viewer.scene.pick(e.position);
           const id: string | undefined = picked?.id instanceof Cesium.Entity ? picked.id.id : undefined;
           const tripId = id ? tripIdFromEntityId(id) : null;
-          if (id && /^(station|label|roof|platform-?1|fascia-?1|entrance|shaft):/.test(id)) setSelection({ type: 'station', id: id.split(':').pop()! });
+          if (id && /^(station|roof|platform-?1|fascia-?1|entrance|shaft):/.test(id)) setSelection({ type: 'station', id: id.split(':').pop()! });
           else if (tripId) setSelection({ type: 'train', tripId });
           else setSelection(null);
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, data, Cesium, env: setup.env, city: setup.city, viaduct, pacer: setup.pacer, perf: setup.perf } });
-        const p0 = resolveCommute(data, params, loadCommute(data.id));
-        pairRef.current = p0;
-        setPair(p0);
-        setLine(data);
+        // Moving the map by hand leaves the chosen view; hovering a flag shows that it can be clicked.
+        let down: { x: number; y: number } | null = null;
+        canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+        canvas.addEventListener('pointermove', (e) => {
+          if (e.buttons && down) { if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) setView(null); return; }
+          const r = canvas.getBoundingClientRect();
+          canvas.style.cursor = flags.hit(e.clientX - r.left, e.clientY - r.top) ? 'pointer' : '';
+        });
+        canvas.addEventListener('wheel', () => setView(null), { passive: true });
+
+        if (params.get('debug') === '1') Object.assign(window, { __pt: { viewer, trains, replay, follow, route, flags, data, Cesium, env: setup.env, city: setup.city, viaduct, pacer: setup.pacer, perf: setup.perf } });
         setStatus('ready');
-        if (params.get('view') === 'underground') { setUnderground(setup, true); setUndergroundState(true); }
-        if (params.get('commute') === '1') startCommuteRef.current?.();
+        if (params.get('commute') === '1') startRideRef.current?.();
         if (q0 === 'auto' && !savedAutoQuality()) void runAutoRef.current();
       } catch (err) {
         console.warn(err);
@@ -150,25 +228,95 @@ export default function App() {
   useEffect(() => {
     const id = window.setInterval(() => {
       const v = setupRef.current?.viewer;
-      if (!v || v.isDestroyed()) return;
+      if (!v || v.isDestroyed() || !trainsRef.current) return;
       setClockMs(Cesium.JulianDate.toDate(v.clock.currentTime).getTime());
       setPlaying(v.clock.shouldAnimate);
-      if (replayRef.current) setCommute({ ...replayRef.current.status });
+      if (replayRef.current) setCommute((c) => (c.state === 'idle' && replayRef.current!.status.state === 'idle' ? c : { ...replayRef.current!.status }));
     }, 250);
     return () => window.clearInterval(id);
   }, []);
 
-  const viewer = () => setupRef.current?.viewer;
+  useEffect(() => { if (ready && setupRef.current) setSeeThrough(setupRef.current, seeThrough || trainUnder, seeThrough); }, [ready, seeThrough, trainUnder]);
+
+  // A chosen view keeps its framing when the window changes size or the phone turns.
+  useEffect(() => {
+    const v = setupRef.current?.viewer; const shown = viewRef.current;
+    if (!v || v.isDestroyed() || !shown || followRef.current?.active || !stageSize.w) return;
+    const target = viewFor(shown);
+    v.resize();
+    if (target) { v.camera.cancelFlight(); v.camera.setView(cameraFor(v, target, panels())); v.scene.requestRender(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageSize.w, stageSize.h]);
 
   const setTime = (ms: number) => {
-    const v = viewer(); if (!v) return;
+    const v = setupRef.current?.viewer; if (!v) return;
     v.clock.currentTime = Cesium.JulianDate.fromDate(new Date(ms));
     trainsRef.current?.update(ms);
     setClockMs(ms);
   };
-  const togglePlay = () => { const v = viewer(); if (v) { v.clock.shouldAnimate = !v.clock.shouldAnimate; setPlaying(v.clock.shouldAnimate); } };
-  const changeSpeed = (s: number) => { setSpeed(s); const v = viewer(); if (v) v.clock.multiplier = s; };
-  const goNow = () => { stopCommute(); setTime(Date.now()); changeSpeed(1); const v = viewer(); if (v) v.clock.shouldAnimate = true; };
+  const jumpTo = (ms: number) => { leaveRide(); setTime(ms); };
+  const togglePlay = () => { const v = setupRef.current?.viewer; if (v) { v.clock.shouldAnimate = !v.clock.shouldAnimate; setPlaying(v.clock.shouldAnimate); } };
+  const changeSpeed = (s: number) => { setSpeed(s); const v = setupRef.current?.viewer; if (v) v.clock.multiplier = s; };
+  const goNow = () => { jumpTo(Date.now()); changeSpeed(1); const v = setupRef.current?.viewer; if (v) v.clock.shouldAnimate = true; };
+
+  const flyTo = (v: View) => {
+    const s = setupRef.current; if (!s) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pose = cameraFor(s.viewer, v, panels());
+    if (still) s.viewer.camera.setView(pose); else s.viewer.camera.flyTo({ ...pose, duration: 1.8 });
+  };
+  /** Stop riding or following and go to one of the fixed views. */
+  const goTo = (name: ViewName) => {
+    leaveRide();
+    setSeeThroughState(name === 'tunnels');
+    setView(name);
+    const v = viewFor(name); if (v) flyTo(v);
+  };
+
+  const changePair = (patch: Partial<CommutePair>) => {
+    const l = lineRef.current; if (!pairRef.current || !l) return;
+    const next = changeCommute(pairRef.current, patch);
+    pairRef.current = next; setPair(next); saveCommute(l.id, next);
+    setSelection(null);
+    routeRef.current?.setRide(next.from, next.to);
+    goTo('ride');
+  };
+  /** Ride the first train of the chosen pair leaving at/after fromMs (default: the map clock). */
+  const startRide = (fromMs?: number) => {
+    const s = setupRef.current; const r = replayRef.current; const p = pairRef.current; if (!s || !r || !p) return;
+    setSelection(null); setSeeThroughState(false); setView(null);
+    const trip = r.start(fromMs ?? Cesium.JulianDate.toDate(s.viewer.clock.currentTime).getTime(), p.from, p.to, 1);
+    if (!trip) { addNotice('No train for this ride in the next three days of the timetable.'); return; }
+    setCommute({ ...r.status });
+    setSpeed(1); setPlaying(true);
+  };
+  const startRideRef = useRef(startRide);
+  startRideRef.current = startRide;
+  function leaveRide() {
+    if (replayRef.current?.status.state !== 'idle') replayRef.current?.stop();
+    followRef.current?.release();
+    setCommute({ state: 'idle' });
+  }
+  const endRide = () => { const v = setupRef.current?.viewer; if (v) { v.clock.shouldAnimate = true; setPlaying(true); } goTo('ride'); };
+  const follow = (tripId: string) => {
+    if (riding && commute.trip!.trip.id !== tripId) leaveRide();
+    setView(null); setSeeThroughState(false);
+    followRef.current?.follow(tripId);
+  };
+  const openStation = useCallback((id: string) => {
+    setSelection({ type: 'station', id });
+    showStationRef.current(id);
+  }, []);
+  const showStation = (id: string) => {
+    const l = lineRef.current; if (!l || !trainsRef.current) return;
+    if (replayRef.current?.status.state !== 'idle') return; // looking something up must not end the ride
+    followRef.current?.release();
+    setView(null);
+    flyTo(stationView(l, id, portrait()));
+  };
+  const showStationRef = useRef(showStation);
+  showStationRef.current = showStation;
+
   /**
    * Auto: once tiles have settled, render continuously for 4 s, step one preset down (or up when there is lots of
    * headroom), re-measure once, then remember the result on this device.
@@ -205,235 +353,92 @@ export default function App() {
   };
   // Optional FPS overlay (?fps=1): own monitor so it doesn't disturb Auto's measurement.
   useEffect(() => {
-    if (params.get('fps') !== '1' || status !== 'ready') return;
+    if (params.get('fps') !== '1' || !ready) return;
     const s = setupRef.current; if (!s) return;
     const mon = new PerfMonitor(s.viewer, s.buildings);
     const id = window.setInterval(() => setPerfStats(mon.sample()), 1000);
     return () => { window.clearInterval(id); mon.destroy(); };
-  }, [status]);
-  const toggleUnderground = () => { const s = setupRef.current; if (!s) return; setUnderground(s, !underground); setUndergroundState(!underground); };
-  const fly = (view: ReturnType<typeof overview>, ug: boolean) => {
-    stopCommute();
-    const s = setupRef.current; if (!s) return;
-    setUnderground(s, ug); setUndergroundState(ug);
-    s.viewer.camera.flyTo({ ...view, duration: 2 });
-  };
+  }, [ready]);
 
-  const changePair = (patch: Partial<CommutePair>) => {
-    if (!pairRef.current || !line) return;
-    const next = changeCommute(pairRef.current, patch);
-    pairRef.current = next; setPair(next); saveCommute(line.id, next);
-    if (replayRef.current?.status.state !== 'idle') stopCommute();
-  };
-  /** Ride the first train of the chosen pair leaving at/after fromMs (default: the map clock). */
-  const startCommute = (fromMs?: number) => {
-    const s = setupRef.current; const r = replayRef.current; const p = pairRef.current; if (!s || !r || !p) return;
-    setSelection(null);
-    const trip = r.start(fromMs ?? Cesium.JulianDate.toDate(s.viewer.clock.currentTime).getTime(), p.from, p.to, 1);
-    if (!trip) { addNotice('No train found for this ride in the next few days of the timetable.'); return; }
-    const route = commuteRoute(r.line, p.from, p.to);
-    const ug = !!route && ridesUnderground(route.dir, trip.fromStop, trip.toStop);
-    setUnderground(s, ug); setUndergroundState(ug);
-    setSpeed(1); setPlaying(true);
-    if (isNarrow()) setPanelOpen(false);
-  };
-  const startCommuteRef = useRef(startCommute);
-  startCommuteRef.current = startCommute;
-  function stopCommute() { if (replayRef.current?.status.state !== 'idle') replayRef.current?.stop(); followRef.current?.release(); setCommute({ state: 'idle' }); }
-  const toggleCommuteFollow = () => { if (commute.following) followRef.current?.release(); else replayRef.current?.refollow(); };
-
-  const service = useMemo(() => (line && clockMs ? servicesOn(line, mytDate(clockMs)) : null), [line, clockMs]);
+  const expired = useMemo(() => !!line && clockMs > 0 && servicesOn(line, mytDate(clockMs)).expired, [line, clockMs]);
   useEffect(() => {
-    if (line && service?.expired) addNotice('The GTFS calendar ended on ' + line.service.feedEnd + '. Showing the usual weekday/weekend pattern; re-download the feed from data.gov.my.');
-  }, [line, service?.expired, addNotice]);
+    if (line && expired) addNotice('This timetable ended on ' + line.service.feedEnd + '. Later dates show the usual weekday and weekend pattern.');
+  }, [line, expired, addNotice]);
 
-  const activeCount = useMemo(() => trainsRef.current?.activeTrips.filter((t) => clockMs >= t.startMs && clockMs <= t.endMs).length ?? 0, [clockMs]);
+  const minute = Math.floor(clockMs / 60000) * 60000;
+  const around = useMemo(() => (line && minute ? tripsInWindow(line, minute, minute + 60000) : []), [line, minute]);
+  const trips = around.filter((t) => t.startMs <= clockMs && t.endMs >= clockMs);
+  const theme = nightFactor(solarPosition(clockMs || Date.now(), SKYLINE.lat, SKYLINE.lon).elevation) > 0.5 ? 'night' : 'day';
 
-  const dayStart = clockMs ? serviceDayStart(mytDate(clockMs)) : 0;
-  const minuteOfDay = clockMs ? Math.round((clockMs - dayStart) / 60000) : 0;
+  // What the flags on the map say.
+  const station = selection?.type === 'station' ? selection.id : null;
+  const followed = followTrip && line ? followTrip.split('-')[0] : null;
+  const trainText = !followTrip || !line ? null
+    : riding && commute.trip ? (phone ? 'Your train' : 'Your train, ' + formatMyt(commute.trip.departMs) + ' to ' + line.stations.find((s) => s.id === pair?.to)?.name)
+      : 'Train to ' + line.stations.find((s) => s.id === line.directions[followed!]?.stops.at(-1)?.stopId)?.name;
+  useEffect(() => { if (ready && pair) flagsRef.current?.set({ from: pair.from, to: pair.to, selected: station, train: trainText }); }, [ready, pair, station, trainText]);
+
+  const train = selection?.type === 'train' ? around.find((t) => t.id === selection.tripId) ?? trainsRef.current?.activeTrips.find((t) => t.id === selection.tripId) : undefined;
+  const stationData = station && line ? line.stations.find((s) => s.id === station) : undefined;
+  const options = <MapOptions quality={quality} effective={effective} measuring={autoBusy} seeThrough={seeThrough} view={view} disabled={!ready} onQuality={changeQuality} onSeeThrough={setSeeThroughState} onView={goTo} />;
 
   return (
-    <div className={'app' + (commute.state !== 'idle' ? ' riding' : '')}>
-      <div ref={container} className="globe" />
+    <div className="app" data-theme={theme} data-riding={riding || undefined}>
+      <div className="stage" ref={stage}>
+        <div ref={container} className="globe" />
+        <div ref={flagHost} className="flags" />
 
-      {status === 'loading' && <div className="loading"><div className="spinner" /> Loading MRT Kajang Line…</div>}
-      {status === 'error' && <div className="loading error">Something went wrong: {error}</div>}
+        <header className="sign" data-block>
+          <span className="code" aria-hidden="true">KG</span>
+          <div><h1>Kajang Line <span lang="zh-Hans">加影线</span></h1>{line && <p>{line.stats.stations} stations, {Math.round(line.stats.undergroundKm)} km in tunnel</p>}</div>
+        </header>
 
-      <header className={'panel brand' + (panelOpen ? '' : ' folded')}>
-        <button className="fold" onClick={() => setPanelOpen(!panelOpen)} aria-expanded={panelOpen} aria-controls="panel-body">{panelOpen ? 'Hide' : 'Plan & settings'}</button>
-        <div className="eyebrow"><span className="dot" style={{ background: line?.color ?? '#047940' }} /> {line?.code ?? 'KGL'} · Klang Valley MRT</div>
-        <h1>MRT Kajang Line <span className="zh">加影线</span></h1>
-        <div id="panel-body" className="panel-body">
-        {line && <p className="stats">{line.stats.lengthKm} km · {line.stats.stations} stations · {line.stats.undergroundKm} km underground</p>}
-        <div className="badge" title="Positions are simulated from the published GTFS timetable (frequencies), not live train data.">Schedule-simulated from GTFS · not realtime</div>
-        <div className="actions">
-          {line && pair && clockMs > 0 && <CommutePlanner line={line} pair={pair} clockMs={clockMs} onChange={changePair} onRide={startCommute} onNow={goNow} />}
-          <div className="row">
-            <button onClick={() => { fly(overview(), false); if (isNarrow()) setPanelOpen(false); }} disabled={status !== 'ready'}>Overview</button>
-            <button onClick={() => { fly(UNDERGROUND_VIEW, true); if (isNarrow()) setPanelOpen(false); }} disabled={status !== 'ready'}>Underground section</button>
+        {line && clockMs > 0 && (
+          <div className="clock">
+            {phone && <button className="box chip" aria-expanded={timeOpen} aria-label={'Time, ' + formatMyt(clockMs)} onClick={() => setTimeOpen(!timeOpen)} data-block>{formatMyt(clockMs)}</button>}
+            {(!phone || timeOpen) && <TimeBox line={line} clockMs={clockMs} playing={playing} speed={speed} compact={riding && !phone} disabled={!ready} onPlay={togglePlay} onSpeed={changeSpeed} onTime={jumpTo} onNow={goNow} />}
           </div>
-          <label className="toggle">
-            <input type="checkbox" checked={underground} onChange={toggleUnderground} disabled={status !== 'ready'} />
-            <span>See-through ground (underground view)</span>
-          </label>
-          <label className="quality">
-            <span>Graphics</span>
-            <select value={quality} onChange={(e) => changeQuality(e.target.value as QualityChoice)} disabled={status !== 'ready'} aria-label="Graphics quality">
-              {QUALITY_CHOICES.map((q) => <option key={q} value={q}>{q === 'auto' ? 'Auto' + (effective ? ' · ' + effective + (autoBusy ? ' (measuring…)' : '') : '') : q === 'low' ? 'Low · fastest, 20 fps animation' : q === 'balanced' ? 'Balanced · no shadows, 30 fps' : 'High · shadows + AO, 60 fps'}</option>)}
-            </select>
-          </label>
-        </div>
-        <p className="hint">Drag to move the map · scroll or pinch to zoom · right-drag / Ctrl+drag (two fingers) to tilt and rotate</p>
-        <ul className="legend">
-          <li><i className="sw solid" style={{ background: line?.color }} /> Viaduct (~14 m)</li>
-          <li><i className="sw dash" style={{ borderColor: line?.color }} /> Tunnel (~22–28 m deep, approx.)</li>
-          <li><i className="sw station" /> Station</li>
-          <li><i className="sw train" /> Train</li>
-        </ul>
-        </div>
-      </header>
+        )}
 
-      {notices.length > 0 && (
-        <div className="notices">
-          {notices.map((n) => (
-            <div key={n} className="notice" role="status">
-              <span>{n}</span>
-              <button aria-label="Dismiss" onClick={() => setNotices((xs) => xs.filter((x) => x !== n))}>×</button>
-            </div>
-          ))}
-        </div>
-      )}
+        {notices.length > 0 && (
+          <div className="notices" data-block>
+            {notices.map((n) => (
+              <div key={n} role="status"><p>{n}</p><button className="icon" aria-label="Close message" onClick={() => setNotices((xs) => xs.filter((q) => q !== n))}><CloseIcon /></button></div>
+            ))}
+          </div>
+        )}
 
-      {commute.state !== 'idle' && commute.trip && line && (
-        <CommuteHud line={line} status={commute} onExit={stopCommute} onReplay={() => startCommute()} onToggleFollow={toggleCommuteFollow} departLabel={formatMyt(commute.trip.departMs)} />
-      )}
-
-      {followTrip && commute.state === 'idle' && line && (
-        <div className="panel followchip" role="status">
-          <span className="dot live" /> Following train {line.directions[followTrip.split('-')[0]]?.headsign.replace('From ', '').replace(' to ', ' → ')}
-          <span className="muted">· scroll to zoom, right/Ctrl-drag to orbit, drag to leave</span>
-          <button onClick={() => followRef.current?.release()}>Stop following</button>
+        <div className="controls" data-block>
+          {followTrip ? <button className="box following" aria-pressed="true" onClick={() => followRef.current?.release()}>Following the train</button>
+            : commute.state === 'playing' ? <button className="box" aria-pressed="false" onClick={() => replayRef.current?.refollow()}>Follow the train</button>
+              : !riding && !phone && <ViewButtons view={view} disabled={!ready} onView={goTo} />}
+          {options}
         </div>
-      )}
+        <Credits line={line} hasIon={hasIon} cesium={credits} />
 
-      {selection && line && (
-        <InfoPanel line={line} selection={selection} clockMs={clockMs} trains={trainsRef.current} onClose={() => setSelection(null)} onCommute={(patch) => { changePair(patch); setPanelOpen(true); if (isNarrow()) setSelection(null); }}
-          following={followTrip} onFollow={(id) => { if (followTrip === id) followRef.current?.release(); else { if (replayRef.current?.status.state !== 'idle') { replayRef.current?.stop(); setCommute({ state: 'idle' }); } followRef.current?.follow(id, { pitchDeg: -20, range: 220 }); } }}
-          onFly={(lon, lat, h) => { stopCommute(); viewer()?.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat - 0.006, Math.max(500, h + 600)), orientation: { heading: 0, pitch: Cesium.Math.toRadians(-40), roll: 0 }, duration: 1.6 }); }} />
-      )}
+        {status !== 'ready' && (
+          <div className={'loading ' + status} role="status">{status === 'loading' ? 'Loading the map' : 'The map could not start: ' + error + '. Reload the page, or try another browser.'}</div>
+        )}
+        {perfStats && (
+          <div className="fpsbox" aria-live="off">
+            <b>{perfStats.fps.toFixed(1)}</b> fps, {perfStats.cpuMs.toFixed(1)} ms CPU per frame, {effective}<br />
+            {perfStats.commands} draw commands, globe {perfStats.globeTiles} tiles<br />
+            buildings {perfStats.buildingTiles} tiles, {(perfStats.buildingTriangles / 1000).toFixed(0)}k triangles, {perfStats.buildingMB.toFixed(0)} MB{perfStats.heapMB ? ', heap ' + perfStats.heapMB.toFixed(0) + ' MB' : ''}
+          </div>
+        )}
+      </div>
 
-      <footer className="panel timebar">
-        <button className="icon" onClick={togglePlay} disabled={status !== 'ready'} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-        <div className="clock">
-          <strong>{clockMs ? formatMyt(clockMs, true) : '--:--:--'}</strong>
-          <span>MYT · {clockMs ? mytDate(clockMs) : ''}</span>
-        </div>
-        <input className="slider" type="range" min={330} max={1530} step={1} value={Math.min(1530, Math.max(330, minuteOfDay))}
-          onChange={(e) => { stopCommute(); setTime(dayStart + Number(e.target.value) * 60000); }} disabled={status !== 'ready'} aria-label="Time of day" />
-        <input type="date" value={clockMs ? mytDate(clockMs) : ''} disabled={status !== 'ready'} aria-label="Service date"
-          onChange={(e) => { if (!e.target.value) return; stopCommute(); setTime(serviceDayStart(e.target.value) + minuteOfDay * 60000); }} />
-        <div className="speeds" role="group" aria-label="Playback speed">
-          {SPEEDS.map((s) => <button key={s} className={s === speed ? 'on' : ''} onClick={() => changeSpeed(s)} disabled={status !== 'ready'}>{s}×</button>)}
-        </div>
-        <button onClick={goNow} disabled={status !== 'ready'}>Now (MYT)</button>
-        <span className="count">{activeCount} trains on the line</span>
-      </footer>
-
-      {perfStats && (
-        <div className="panel fpsbox" aria-live="off">
-          <b>{perfStats.fps.toFixed(1)}</b> fps rendered · {perfStats.cpuMs.toFixed(1)} ms CPU/frame<br />
-          {perfStats.commands} draw cmds · bldg {perfStats.buildingTiles} tiles / {(perfStats.buildingTriangles / 1000).toFixed(0)}k tris / {perfStats.buildingMB.toFixed(0)} MB<br />
-          globe {perfStats.globeTiles} tiles{perfStats.heapMB ? ' · heap ' + perfStats.heapMB.toFixed(0) + ' MB' : ''} · {effective}
-        </div>
-      )}
-      <Attribution line={line} hasIon={hasIon} />
-      <div ref={credits} className="cesium-credits" />
-    </div>
-  );
-}
-
-function CommuteHud({ line, status, onExit, onReplay, onToggleFollow, departLabel }: { line: LineData; status: CommuteStatus; onExit: () => void; onReplay: () => void; onToggleFollow: () => void; departLabel: string }) {
-  const stops = status.trip ? line.directions[status.trip.trip.directionId].stops : [];
-  const nameOf = (k: number | undefined) => line.stations.find((s) => s.id === stops[k ?? -1]?.stopId)?.name ?? '';
-  const from = nameOf(status.trip?.fromStop); const to = nameOf(status.trip?.toStop);
-  const pct = status.totalS ? Math.min(100, ((status.elapsedS ?? 0) / status.totalS) * 100) : 0;
-  const h = status.heightM ?? 0;
-  const where = h < -2 ? 'In tunnel · ' + Math.round(-h) + ' m below street (approx.)' : h > 2 ? 'On viaduct · ' + Math.round(h) + ' m above street (approx.)' : 'Portal ramp · near street level';
-  const mmss = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-  return (
-    <div className="panel hud">
-      <div className="eyebrow">Ride · dep. {departLabel} · arr. {status.trip ? formatMyt(status.trip.arriveMs) : ''} MYT</div>
-      <h2>{from} → {to}</h2>
-      {status.state === 'arrived' ? (
-        <p className="big">Arrived at {to}.</p>
-      ) : (
-        <>
-          <p className="big">{where}</p>
-          <p>{Math.round(status.speedKmh ?? 0)} km/h · next stop {status.nextStopName} · {KIND_LABEL[status.kind ?? 'elevated']}</p>
-        </>
-      )}
-      <div className="progress"><div style={{ width: pct + '%' }} /></div>
-      <div className="row between"><span>{mmss(status.elapsedS ?? 0)}</span><span>{mmss(status.totalS ?? 0)}</span></div>
-      {status.state === 'playing' && (
-        <div className="row follow">
-          <button className={status.following ? 'on' : ''} onClick={onToggleFollow} aria-pressed={!!status.following}>{status.following ? '◉ Following train · stop' : '○ Follow train'}</button>
-        </div>
-      )}
-      {status.state === 'playing' && <p className="muted small">{status.following ? 'Scroll/pinch to zoom, right-drag or Ctrl+drag to orbit. Drag the map to look around. Long ride? Pick 10× below.' : 'Free camera: the replay keeps running.'}</p>}
-      <div className="row">
-        <button onClick={onReplay}>↺ Replay (next train)</button>
-        <button onClick={onExit}>Exit</button>
+      <div className="band">
+        {line && pair && clockMs > 0 && (
+          <>
+            {stationData ? <StationCard line={line} station={stationData} clockMs={clockMs} disabled={!ready || riding} onClose={() => setSelection(null)} onUse={changePair} onFly={() => showStation(stationData.id)} />
+              : train ? <TrainCard line={line} trip={train} clockMs={clockMs} following={followTrip === train.id} onClose={() => setSelection(null)} onFollow={() => (followTrip === train.id ? followRef.current?.release() : follow(train.id))} />
+                : riding ? <RideStatus line={line} ride={commute.trip!} status={commute} clockMs={clockMs} onEnd={endRide} onNext={startRide} />
+                  : <RideChooser line={line} pair={pair} clockMs={clockMs} disabled={!ready} onChange={changePair} onRide={startRide} />}
+            {riding ? <RideStrip line={line} ride={commute.trip!} clockMs={clockMs} /> : <LineStrip line={line} pair={pair} clockMs={clockMs} trips={trips} selected={station} onStation={openStation} />}
+          </>
+        )}
       </div>
     </div>
-  );
-}
-
-function InfoPanel({ line, selection, clockMs, trains, onClose, onFly, following, onFollow, onCommute }: {
-  line: LineData; selection: NonNullable<Selection>; clockMs: number; trains: TrainManager | null; onClose: () => void; onFly: (lon: number, lat: number, h: number) => void;
-  following: string | null; onFollow: (tripId: string) => void; onCommute: (patch: Partial<CommutePair>) => void;
-}) {
-  if (selection.type === 'station') {
-    const s = line.stations.find((x) => x.id === selection.id);
-    if (!s) return null;
-    const deps = nextDepartures(line, s.id, clockMs, 3);
-    const byDir = Object.values(line.directions).map((d) => ({ d, times: deps.filter((x) => x.directionId === d.directionId) })).filter((x) => x.times.length);
-    return (
-      <aside className="panel info">
-        <button className="close" onClick={onClose} aria-label="Close">×</button>
-        <div className="eyebrow">{s.id} · station {s.order + 1} of {line.stations.length}</div>
-        <h2>{s.name}</h2>
-        <p>{s.kind === 'underground' ? 'Underground' : 'Elevated'} · platform ≈ {Math.abs(Math.round(s.height))} m {s.height < 0 ? 'below' : 'above'} street (approx.){s.gtfs.accessible ? ' · step-free (OKU)' : ''}</p>
-        <h3>Next departures (timetable)</h3>
-        {byDir.length === 0 && <p className="muted">No more trains today.</p>}
-        {byDir.map(({ d, times }) => (
-          <div key={d.directionId} className="deps">
-            <span className="muted">{d.headsign.replace('From ', '').replace(' to ', ' → ')}</span>
-            <span>{times.map((t) => formatMyt(t.ms)).join(' · ')}</span>
-          </div>
-        ))}
-        <div className="row">
-          <button onClick={() => onCommute({ from: s.id })}>Start here</button>
-          <button onClick={() => onCommute({ to: s.id })}>Go here</button>
-        </div>
-        <button onClick={() => onFly(s.lon, s.lat, s.height)}>Fly to station</button>
-      </aside>
-    );
-  }
-  const trip = trains?.activeTrips.find((t) => t.id === selection.tripId);
-  if (!trip) return null;
-  const dir = line.directions[trip.directionId];
-  const p = progressAt(dir, (clockMs - trip.startMs) / 1000);
-  const next = line.stations.find((s) => s.id === dir.stops[p.nextStop]?.stopId);
-  const at = p.atStop >= 0 ? line.stations.find((s) => s.id === dir.stops[p.atStop].stopId) : null;
-  return (
-    <aside className="panel info">
-      <button className="close" onClick={onClose} aria-label="Close">×</button>
-      <div className="eyebrow">Scheduled train · started {formatMyt(trip.startMs)} MYT</div>
-      <h2>{dir.headsign.replace('From ', '').replace(' to ', ' → ')}</h2>
-      <p>{at ? 'Stopped at ' + at.name : 'Next stop ' + (next?.name ?? '—')} · {Math.round(p.speedKmh)} km/h</p>
-      <p className="muted">{KIND_LABEL[kindAt(dir, p.index)]} · {(p.d / 1000).toFixed(1)} of {(dir.lengthM / 1000).toFixed(1)} km</p>
-      <p className="muted">4-car Siemens Inspiro-style set · ~90 m</p>
-      <button onClick={() => onFollow(trip.id)}>{following === trip.id ? 'Stop following' : 'Follow this train'}</button>
-    </aside>
   );
 }

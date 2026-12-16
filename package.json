@@ -18,6 +18,8 @@
     "textures": "node scripts/build-textures.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/sofia-sans": "^5.3.1",
+    "@fontsource-variable/sofia-sans-condensed": "^5.3.1",
     "cesium": "^1.148.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

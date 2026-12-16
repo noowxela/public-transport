@@ -17,6 +17,8 @@ export interface QualitySettings {
   /** canvas resolution relative to CSS pixels (Cesium's browser-recommended resolution, i.e. DPR capped at 1) */
   resolutionScale: number;
   buildingSSE: number;
+  /** coarser buildings towards the horizon: cheaper, but the skyline thins out */
+  thinHorizon: boolean;
   globeSSE: number;
   /** render rate cap while the clock animates trains and nothing else asks for frames */
   animFps: number;
@@ -31,15 +33,15 @@ export function qualitySettings(q: Quality): QualitySettings {
   switch (q) {
     case 'low': return {
       shadows: false, shadowSize: 1024, softShadows: false, shadowDistance: 1000, ao: false, facadeShader: true, facadeDetail: 0.45,
-      msaa: 1, resolutionScale: 0.85, buildingSSE: 24, globeSSE: 4, animFps: 20, trainNearM: 1200, detailShowM: 330, detailLoadM: 480,
+      msaa: 1, resolutionScale: 0.85, buildingSSE: 20, thinHorizon: true, globeSSE: 4, animFps: 20, trainNearM: 1200, detailShowM: 330, detailLoadM: 480,
     };
     case 'high': return {
       shadows: true, shadowSize: 4096, softShadows: true, shadowDistance: 3500, ao: true, facadeShader: true, facadeDetail: 1,
-      msaa: 4, resolutionScale: 1, buildingSSE: 16, globeSSE: 2, animFps: 60, trainNearM: 3500, detailShowM: 780, detailLoadM: 1050,
+      msaa: 4, resolutionScale: 1, buildingSSE: 7, thinHorizon: false, globeSSE: 1.6, animFps: 60, trainNearM: 3500, detailShowM: 780, detailLoadM: 1050,
     };
     default: return {
       shadows: false, shadowSize: 2048, softShadows: false, shadowDistance: 1800, ao: false, facadeShader: true, facadeDetail: 0.8,
-      msaa: 2, resolutionScale: 1, buildingSSE: 18, globeSSE: 3, animFps: 30, trainNearM: 2000, detailShowM: 450, detailLoadM: 650,
+      msaa: 2, resolutionScale: 1, buildingSSE: 11, thinHorizon: false, globeSSE: 2.5, animFps: 30, trainNearM: 2000, detailShowM: 450, detailLoadM: 650,
     };
   }
 }
@@ -57,6 +59,10 @@ const MOON_ENU = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(0.45, 0.35, -
 const DAY = new Cesium.Color(1.0, 0.98, 0.95);
 const LOW_SUN = new Cesium.Color(1.0, 0.8, 0.6);
 const MOON = new Cesium.Color(0.55, 0.65, 0.95);
+/** Night: navy sky and a navy veil over the imagery, the same navy as the panels. */
+const NIGHT_SKY = Cesium.Color.fromCssColorString('#0c1d2b');
+const NIGHT_VEIL = Cesium.Color.fromCssColorString('#0d2430');
+const VEIL_ALPHA = 0.55;
 
 /**
  * Sun/moon lighting driven by the Cesium clock (a light direction clamped above the horizon so streets never go
@@ -70,6 +76,7 @@ export class Environment {
   private enu: Cesium.Matrix4;
   private remove: () => void;
   private lastMs = Number.NaN;
+  private veil: Cesium.Material;
   /** called with the new settings whenever the preset changes (trains, track detail, render pacing) */
   readonly listeners: ((s: QualitySettings) => void)[] = [];
 
@@ -88,7 +95,8 @@ export class Environment {
     const sm = viewer.shadowMap;
     sm.darkness = 0.45;
     sm.fadingEnabled = true;
-    this.remove = scene.preRender.addEventListener(() => { this.tick(); this.updateImagery(); });
+    this.veil = Cesium.Material.fromType('Color', { color: NIGHT_VEIL.withAlpha(VEIL_ALPHA) });
+    this.remove = scene.preRender.addEventListener(() => this.tick());
   }
 
   private toWorld(local: Cesium.Cartesian3) {
@@ -120,7 +128,11 @@ export class Environment {
     scene.postProcessStages.fxaa.enabled = false;
     this.viewer.resolutionScale = s.resolutionScale;
     scene.globe.maximumScreenSpaceError = s.globeSSE;
-    if (this.buildings) this.buildings.maximumScreenSpaceError = s.buildingSSE;
+    if (this.buildings) {
+      this.buildings.maximumScreenSpaceError = s.buildingSSE;
+      this.buildings.dynamicScreenSpaceError = s.thinHorizon;
+      this.buildings.foveatedScreenSpaceError = s.thinHorizon;
+    }
     for (const l of this.listeners) l(s);
     this.lastMs = Number.NaN;
     this.tick();
@@ -146,21 +158,19 @@ export class Environment {
     const c = Cesium.Color.lerp(DAY, LOW_SUN, warm, new Cesium.Color());
     this.light.color = Cesium.Color.lerp(c, MOON, night, new Cesium.Color());
     this.light.intensity = 2.2 * (1 - night) + 0.32 * night;
-    // The sky stayed daytime blue after dark when the camera looked at the horizon; darken it with the night factor.
-    const sky = this.viewer.scene.skyAtmosphere;
-    if (sky) { sky.brightnessShift = -0.78 * night; sky.saturationShift = -0.2 * night; }
+    const { scene } = this.viewer;
+    const dark = night > 0.97;
+    const sky = scene.skyAtmosphere;
+    if (sky) { sky.brightnessShift = -0.78 * night; sky.saturationShift = -0.2 * night; sky.show = !dark; }
+    for (const body of [scene.skyBox, scene.sun, scene.moon]) if (body) body.show = !dark;
+    scene.backgroundColor = dark ? NIGHT_SKY : Cesium.Color.BLACK;
+    this.veil.uniforms.color = NIGHT_VEIL.withAlpha(VEIL_ALPHA * night);
+    const veil = night > 0 ? this.veil : undefined;
+    if (scene.globe.material !== veil) scene.globe.material = veil;
+    if (this.imagery) Object.assign(this.imagery, imageryLook(night));
     const q = qualitySettings(this.quality);
     this.viewer.shadows = q.shadows && night < 0.5;
     if (this.city) this.city.night = night;
-  }
-
-  /** Night dimming depends on the camera height, so it runs per rendered frame (three number assignments). */
-  private updateImagery() {
-    if (!this.imagery) return;
-    const look = imageryLook(this.night, this.viewer.camera.positionCartographic.height);
-    this.imagery.brightness = look.brightness;
-    this.imagery.gamma = look.gamma;
-    this.imagery.saturation = look.saturation;
   }
 
   destroy() { this.remove(); }

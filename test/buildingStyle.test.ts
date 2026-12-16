@@ -48,7 +48,7 @@ describe('building style encoding', () => {
   it('ships a shader that defines fragmentMain and uses only declared uniforms', () => {
     expect(FACADE_GLSL).toContain('void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material)');
     const used = new Set(FACADE_GLSL.match(/u_[A-Za-z]+/g));
-    expect([...used].sort()).toEqual(['u_detail', 'u_enabled', 'u_eyeToLocal', 'u_night', 'u_pixelSize']);
+    expect([...used].sort()).toEqual(['u_clear', 'u_detail', 'u_enabled', 'u_eye', 'u_eyeToLocal', 'u_fill', 'u_night', 'u_pixelSize']);
     // GLSL ES 1.00 safety: no integer modulo / bit ops / matrix-from-matrix constructors
     expect(FACADE_GLSL).not.toMatch(/mat3\(u_/);
     expect(FACADE_GLSL).not.toMatch(/[^&]&[^&]|<<|>>/);

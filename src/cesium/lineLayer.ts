@@ -3,9 +3,6 @@ import type { Direction, LineData, Station } from '../lib/types';
 
 /** Each direction runs on its own track, offset this far to the left of the GTFS centreline. */
 export const TRACK_OFFSET = 2.2;
-/** Path vertices (~33 m apart) per far-zoom polyline piece, and the distance under which pieces hide. */
-const POLY_PIECE = 8;
-const POLY_NEAR_M = 700;
 
 export interface Geometry {
   /** centreline (between the two tracks) at rail level, per path vertex of direction 0 */
@@ -78,66 +75,31 @@ const scratchM3 = new Cesium.Matrix3();
 
 const CONCRETE = Cesium.Color.fromCssColorString('#c9ceca');
 
-/** Draw the alignment (rails, twin tunnel bores, viaduct deck + piers) and the stations. */
+/** Twin tunnel bores and the stations. The route itself is drawn by route.ts (far) and viaduct.ts (near). */
 export function drawLine(viewer: Cesium.Viewer, line: LineData, geo: Geometry) {
   const color = Cesium.Color.fromCssColorString(line.color);
   const dir: Direction = line.directions['0'];
   const ds = new Cesium.CustomDataSource('line-' + line.id);
   viewer.dataSources.add(ds);
-  const railColor = Cesium.Color.fromCssColorString('#2c8a5a');
-
-  // Rails: one thin line per track, depth-tested like everything else. Only tunnels get a faint dashed
-  // "seen through the ground" style, so the underground route stays legible without floating on the map.
   for (const d of Object.values(line.directions)) {
-    const pos = geo.positions[d.directionId];
     for (const [kind, from, to] of d.kinds) {
-      const slice = pos.slice(Math.max(0, from - 1), to + 2).map((p) => offsetUp(p, 0.1));
-      const under = kind === 'tunnel' || kind === 'cutting';
-      if (under) {
-        ds.entities.add({
-          id: 'track:' + d.directionId + ':' + kind + ':' + from,
-          polyline: {
-            positions: slice,
-            width: 2,
-            arcType: Cesium.ArcType.NONE,
-            material: new Cesium.PolylineDashMaterialProperty({ color: railColor.withAlpha(0.8), dashLength: 14 }),
-            depthFailMaterial: new Cesium.PolylineDashMaterialProperty({ color: railColor.brighten(0.3, new Cesium.Color()).withAlpha(0.4), dashLength: 14 }),
-          },
-        });
-      } else {
-        // ~260 m pieces so each can hide once the camera is close enough for the modelled rails (viaduct.ts).
-        for (let k = 0; k < slice.length - 1; k += POLY_PIECE) {
-          ds.entities.add({
-            id: 'track:' + d.directionId + ':' + kind + ':' + from + ':' + k,
-            polyline: {
-              positions: slice.slice(k, Math.min(slice.length, k + POLY_PIECE + 1)),
-              width: 2.5,
-              arcType: Cesium.ArcType.NONE,
-              material: railColor,
-              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(POLY_NEAR_M, Number.MAX_VALUE),
-            },
-          });
-        }
-      }
-      if (under) {
-        ds.entities.add({
-          id: 'tube:' + d.directionId + ':' + from,
-          polylineVolume: {
-            positions: slice.map((p) => offsetUp(p, 2.2)),
-            shape: circle(2.75, 16),
-            cornerType: Cesium.CornerType.ROUNDED,
-            material: Cesium.Color.fromCssColorString('#a9bdb6').withAlpha(0.22),
-          },
-        });
-      }
+      if (kind !== 'tunnel' && kind !== 'cutting') continue;
+      ds.entities.add({
+        id: 'tube:' + d.directionId + ':' + from,
+        polylineVolume: {
+          positions: geo.positions[d.directionId].slice(Math.max(0, from - 1), to + 2).map((p) => offsetUp(p, 2.2)),
+          shape: circle(2.75, 16),
+          cornerType: Cesium.CornerType.ROUNDED,
+          material: Cesium.Color.fromCssColorString('#a9bdb6').withAlpha(0.22),
+        },
+      });
     }
   }
-
-  for (const s of line.stations) addStation(ds, line, dir, geo, s, color);
+  for (const s of line.stations) addStation(ds, dir, geo, s, color);
   return ds;
 }
 
-function addStation(ds: Cesium.CustomDataSource, line: LineData, dir: Direction, geo: Geometry, s: Station, color: Cesium.Color) {
+function addStation(ds: Cesium.CustomDataSource, dir: Direction, geo: Geometry, s: Station, color: Cesium.Color) {
   const g = geo.stationGround[s.id] ?? 0;
   const i = dir.stops.find((x) => x.stopId === s.id)?.i ?? 0;
   const q = geo.orientations['0'][i];
@@ -166,32 +128,6 @@ function addStation(ds: Cesium.CustomDataSource, line: LineData, dir: Direction,
     add('roof', offsetUp(rail, 7.6), new Cesium.Cartesian3(140, 17.5, 0.5), Cesium.Color.fromCssColorString('#f4f6f5').withAlpha(0.93));
     for (const side of [-1, 1]) add('fascia' + side, offsetUp(lateral(rail, q, side * 8.8), 7.3), new Cesium.Cartesian3(140, 0.15, 1.0), color);
   }
-  const labelPos = under ? Cesium.Cartesian3.fromDegrees(s.lon, s.lat, g + 18) : offsetUp(rail, 16);
-  ds.entities.add({
-    id: 'label:' + s.id,
-    position: labelPos,
-    point: { pixelSize: 7, color: Cesium.Color.WHITE, outlineColor: color, outlineWidth: 2.5, disableDepthTestDistance: 4000 },
-    label: {
-      text: s.name + '  ' + s.id,
-      font: '600 13px "Inter", system-ui, sans-serif',
-      fillColor: Cesium.Color.WHITE,
-      outlineColor: Cesium.Color.fromCssColorString('#0b1210'),
-      outlineWidth: 4,
-      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-      pixelOffset: new Cesium.Cartesian2(9, -2),
-      horizontalOrigin: Cesium.HorizontalOrigin.LEFT,
-      // Readable up close even behind buildings; depth-tested (hidden by hills) from further away.
-      disableDepthTestDistance: 4000,
-      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, s.id === line.commute.from || s.id === line.commute.to || s.order === 0 || s.order === line.stations.length - 1 ? 80000 : 16000),
-      scaleByDistance: new Cesium.NearFarScalar(800, 1, 30000, 0.7),
-    },
-  });
-}
-
-/** Distance under which the far-zoom track polylines hide, so they hand over to the modelled rails. */
-export function setTrackHandoff(ds: Cesium.CustomDataSource, nearM: number) {
-  const ddc = new Cesium.DistanceDisplayCondition(nearM, Number.MAX_VALUE);
-  for (const e of ds.entities.values) if (e.polyline && e.id.startsWith('track:') && e.polyline.distanceDisplayCondition) e.polyline.distanceDisplayCondition = new Cesium.ConstantProperty(ddc);
 }
 
 function circle(r: number, n: number) {

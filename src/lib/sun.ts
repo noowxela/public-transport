@@ -29,15 +29,16 @@ export function nightFactor(elevationDeg: number) {
   return 1 - smoothstep(-5, 3, elevationDeg);
 }
 
+export interface ImageryLook { brightness: number; gamma: number; saturation: number; contrast: number }
+
 /**
- * Imagery look for a night factor and camera height. The satellite imagery is already dark green from far away, so
- * the overview is dimmed only lightly; near the street it goes darker so lit windows and the line stand out.
+ * Satellite imagery for a night factor. By day it is lifted a little (the tiles are dark green around the city); at
+ * night it loses its colour and a navy veil (see NIGHT_VEIL in environment.ts) goes over it, so that the lit windows
+ * and the line are the bright things on the map.
  */
-export function imageryLook(night: number, cameraHeightM: number): { brightness: number; gamma: number; saturation: number } {
-  const far = smoothstep(1500, 9000, cameraHeightM);
-  const b = 0.48 + 0.16 * far;
-  const g = 1.2 + 0.18 * far;
-  return { brightness: 1 - (1 - b) * night, gamma: 1 + (g - 1) * night, saturation: 1 - 0.4 * night };
+export function imageryLook(night: number): ImageryLook {
+  const mix = (day: number, dark: number) => day + (dark - day) * night;
+  return { brightness: mix(1.1, 0.75), gamma: 1.25, saturation: mix(0.85, 0), contrast: mix(1, 1.15) };
 }
 
 /** Unit vector towards the sun in local east-north-up coordinates. */

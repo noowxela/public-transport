@@ -173,3 +173,28 @@ export function ridesUnderground(dir: Direction, fromStop: number, toStop: numbe
   const a = dir.stops[fromStop].i; const b = dir.stops[toStop].i;
   return dir.kinds.some(([kind, i, j]) => (kind === 'tunnel' || kind === 'cutting') && i <= b && j >= a);
 }
+
+/** The service day a moment belongs to: trains after midnight still run on the previous day's timetable. */
+export function serviceDate(ms: number): string { return mytDate(ms - 3 * 3600 * 1000); }
+
+/** Number of trains on the line through a service day, as [minute of day, trains]. */
+export function trainsThroughDay(line: LineData, dateIso: string, from = 330, to = 1530, step = 10): [number, number][] {
+  const starts = Object.values(line.directions).flatMap((d) => tripStartsOn(line, dateIso, d.directionId).map((s) => [s, s + d.durationS]));
+  const out: [number, number][] = [];
+  for (let m = from; m <= to; m += step) out.push([m, starts.filter(([a, b]) => a <= m * 60 && b >= m * 60).length]);
+  return out;
+}
+
+/** "in 4 min" style wait from now until a departure; "leaving" in the last minute. */
+export function waitLabel(fromMs: number, untilMs: number): string {
+  const min = Math.floor((untilMs - fromMs) / 60000);
+  if (min < 1) return 'leaving';
+  return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min';
+}
+
+/** "Thu 17 Dec" for an ISO date. */
+export function shortDate(dateIso: string): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekdayIndex(dateIso)];
+  return day + ' ' + d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + (y === new Date().getFullYear() ? '' : ' ' + y);
+}

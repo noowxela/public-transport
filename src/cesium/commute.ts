@@ -37,7 +37,7 @@ export class CommuteReplay {
     clock.shouldAnimate = true;
     this.trains.update(trip.departMs - 12_000, true);
     this.trains.highlight(trip.trip);
-    this.follow.follow(trip.trip.id, { pitchDeg: -16, range: 150 });
+    this.follow.follow(trip.trip.id);
     this.status = { state: 'playing', trip, following: true };
     this.removeListener = this.viewer.scene.preRender.addEventListener(() => this.frame());
     return trip;
@@ -45,7 +45,7 @@ export class CommuteReplay {
 
   /** Re-attach the camera to the commute train after the user took over. */
   refollow() {
-    if (this.trip && this.status.state === 'playing') this.follow.follow(this.trip.trip.id, { pitchDeg: -16, range: 150 });
+    if (this.trip && this.status.state === 'playing') this.follow.follow(this.trip.trip.id);
   }
 
   stop() {
