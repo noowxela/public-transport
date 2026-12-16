@@ -146,6 +146,9 @@ export class Environment {
     const c = Cesium.Color.lerp(DAY, LOW_SUN, warm, new Cesium.Color());
     this.light.color = Cesium.Color.lerp(c, MOON, night, new Cesium.Color());
     this.light.intensity = 2.2 * (1 - night) + 0.32 * night;
+    // The sky stayed daytime blue after dark when the camera looked at the horizon; darken it with the night factor.
+    const sky = this.viewer.scene.skyAtmosphere;
+    if (sky) { sky.brightnessShift = -0.78 * night; sky.saturationShift = -0.2 * night; }
     const q = qualitySettings(this.quality);
     this.viewer.shadows = q.shadows && night < 0.5;
     if (this.city) this.city.night = night;
