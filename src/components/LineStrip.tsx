@@ -34,12 +34,12 @@ export function LineStrip({ line, pair, clockMs, trips, selected, onStation }: {
   // open on the ride, and follow it when it changes
   const opened = useRef(false);
   useEffect(() => {
-    const el = scroller.current; if (!el || width <= el.clientWidth) return;
+    const el = scroller.current; if (!el || !w || width <= w) return;
     const xs = section.stations.filter((s) => s.id === pair.from || s.id === pair.to).map((s) => s.x);
-    const left = (xs[0] + xs[xs.length - 1]) / 2 - el.clientWidth / 2;
+    const left = (xs[0] + xs[xs.length - 1]) / 2 - w / 2;
     el.scrollTo({ left, behavior: opened.current ? 'smooth' : 'instant' });
     opened.current = true;
-  }, [section, pair, width]);
+  }, [section, pair, width, w]);
 
   const [cursor, setCursor] = useState(0);
   const onKey = (e: KeyboardEvent<SVGGElement>, i: number) => {

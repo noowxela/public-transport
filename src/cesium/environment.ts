@@ -14,8 +14,8 @@ export interface QualitySettings {
   /** facade window-grid detail: 1 = full, smaller = the grid fades into flat colours closer to the camera */
   facadeDetail: number;
   msaa: number;
-  /** canvas resolution relative to CSS pixels (Cesium's browser-recommended resolution, i.e. DPR capped at 1) */
-  resolutionScale: number;
+  /** how many pixels to draw at most; sharp screens get more than one per CSS pixel where this allows it */
+  maxPixels: number;
   buildingSSE: number;
   /** coarser buildings towards the horizon: cheaper, but the skyline thins out */
   thinHorizon: boolean;
@@ -33,17 +33,26 @@ export function qualitySettings(q: Quality): QualitySettings {
   switch (q) {
     case 'low': return {
       shadows: false, shadowSize: 1024, softShadows: false, shadowDistance: 1000, ao: false, facadeShader: true, facadeDetail: 0.45,
-      msaa: 1, resolutionScale: 0.85, buildingSSE: 20, thinHorizon: true, globeSSE: 4, animFps: 20, trainNearM: 1200, detailShowM: 330, detailLoadM: 480,
+      msaa: 1, maxPixels: 0.4e6, buildingSSE: 20, thinHorizon: true, globeSSE: 4, animFps: 20, trainNearM: 1200, detailShowM: 330, detailLoadM: 480,
     };
     case 'high': return {
       shadows: true, shadowSize: 4096, softShadows: true, shadowDistance: 3500, ao: true, facadeShader: true, facadeDetail: 1,
-      msaa: 4, resolutionScale: 1, buildingSSE: 7, thinHorizon: false, globeSSE: 1.6, animFps: 60, trainNearM: 3500, detailShowM: 780, detailLoadM: 1050,
+      msaa: 4, maxPixels: 2.6e6, buildingSSE: 7, thinHorizon: false, globeSSE: 1.6, animFps: 60, trainNearM: 3500, detailShowM: 780, detailLoadM: 1050,
     };
     default: return {
       shadows: false, shadowSize: 2048, softShadows: false, shadowDistance: 1800, ao: false, facadeShader: true, facadeDetail: 0.8,
-      msaa: 2, resolutionScale: 1, buildingSSE: 11, thinHorizon: false, globeSSE: 2.5, animFps: 30, trainNearM: 2000, detailShowM: 450, detailLoadM: 650,
+      msaa: 2, maxPixels: 1.6e6, buildingSSE: 11, thinHorizon: false, globeSSE: 2.5, animFps: 30, trainNearM: 2000, detailShowM: 450, detailLoadM: 650,
     };
   }
+}
+
+/**
+ * Canvas pixels per CSS pixel. A small map on a sharp screen (a phone) can afford 2, a large one less; never more than
+ * the screen has, and not below 0.85, where lines start to break up.
+ */
+export function resolutionScale(maxPixels: number, width: number, height: number, dpr: number): number {
+  const most = Math.min(2, Math.max(1, dpr));
+  return Math.round(Math.min(most, Math.max(0.85, Math.sqrt(maxPixels / Math.max(1, width * height)))) * 100) / 100;
 }
 
 /** Auto: one step down/up from a measured frame rate (renders per second while forced to render continuously). */
@@ -99,7 +108,7 @@ export class Environment {
     const sm = viewer.shadowMap;
     sm.fadingEnabled = true;
     this.veil = Cesium.Material.fromType('Color', { color: NIGHT_VEIL.withAlpha(VEIL_ALPHA) });
-    this.remove = scene.preRender.addEventListener(() => { this.tick(); this.fadeShadows(); });
+    this.remove = scene.preRender.addEventListener(() => { this.fitResolution(); this.tick(); this.fadeShadows(); });
   }
 
   private toWorld(local: Cesium.Cartesian3) {
@@ -129,7 +138,7 @@ export class Environment {
     const { scene } = this.viewer;
     scene.msaaSamples = s.msaa;
     scene.postProcessStages.fxaa.enabled = false;
-    this.viewer.resolutionScale = s.resolutionScale;
+    this.fitResolution();
     scene.globe.maximumScreenSpaceError = s.globeSSE;
     if (this.buildings) {
       this.buildings.maximumScreenSpaceError = s.buildingSSE;
@@ -150,6 +159,12 @@ export class Environment {
   }
 
   get settings() { return qualitySettings(this.quality); }
+
+  private fitResolution() {
+    const { clientWidth, clientHeight } = this.viewer.scene.canvas;
+    const scale = resolutionScale(this.settings.maxPixels, clientWidth, clientHeight, window.devicePixelRatio);
+    if (scale !== this.viewer.resolutionScale) this.viewer.resolutionScale = scale;
+  }
 
   private tick() {
     const ms = Cesium.JulianDate.toDate(this.viewer.clock.currentTime).getTime();

@@ -210,7 +210,7 @@ export class CityLook {
     Cesium.Matrix4.multiply(this.localFromWorld, cam.inverseViewMatrix, this.scratch);
     this.shader.setUniform('u_eyeToLocal', Cesium.Matrix4.clone(this.scratch, new Cesium.Matrix4()));
     const fr = cam.frustum as Cesium.PerspectiveFrustum;
-    const h = this.viewer.scene.canvas.clientHeight || 800;
+    const h = this.viewer.scene.canvas.height || 800;
     const fovy = fr.fovy ?? Cesium.Math.toRadians(60);
     this.shader.setUniform('u_pixelSize', (2 * Math.tan(fovy / 2)) / h);
     this.shader.setUniform('u_night', this.night);

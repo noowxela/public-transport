@@ -19,7 +19,8 @@ uniform float reach; // fades out towards this distance (m)
 in float v_width;
 in float v_polylineAngle;
 float pt_inside(float fromCentre, float width) {
-  return 1.0 - smoothstep(width * 0.5 - 0.6, width * 0.5 + 0.6, fromCentre);
+  float soft = 0.6 / czm_pixelRatio;
+  return 1.0 - smoothstep(width * 0.5 - soft, width * 0.5 + soft, fromCentre);
 }
 czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material material = czm_getDefaultMaterial(materialInput);
