@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { overlaps, placeLabels, type LabelItem, type PlacedLabel, type Rect } from '../lib/labels';
+import { overlaps, placeLabels, type LabelItem, type PlacedLabel, type Rect, type Track } from '../lib/labels';
 
 export interface FlagStation { id: string; name: string; position: Cesium.Cartesian3 }
 export interface FlagState { from: string | null; to: string | null; selected: string | null; train: string | null }
@@ -27,9 +27,9 @@ export class MapFlags {
   private dirty = true;
   /** world position of the followed train's roof, set by the app every frame */
   trainPosition: Cesium.Cartesian3 | null = null;
-  /** track between two stations; names keep off the chosen ride where they can */
+  /** track between two stations; names keep off it where they can, and off the chosen ride most of all */
   path: (from: string, to: string) => Cesium.Cartesian3[] = () => [];
-  private ride: Cesium.Cartesian3[] = [];
+  private track: { points: Cesium.Cartesian3[]; cost: number }[] = [];
 
   constructor(private viewer: Cesium.Viewer, private host: HTMLElement, stations: FlagStation[]) {
     this.svg = document.createElementNS(SVG, 'svg');
@@ -52,9 +52,12 @@ export class MapFlags {
   set(state: FlagState) {
     const text = state.train !== this.state.train;
     this.state = state;
-    const track = state.from && state.to ? this.path(state.from, state.to) : [];
-    const step = Math.max(1, Math.ceil(track.length / 120));
-    this.ride = track.filter((_, k) => k % step === 0);
+    const thinned = (from: string, to: string, max: number) => {
+      const all = this.path(from, to); const step = Math.max(1, Math.ceil(all.length / max));
+      return all.filter((_, k) => k % step === 0 || k === all.length - 1);
+    };
+    this.track = [{ points: thinned(this.flags[0].station.id, this.flags[this.flags.length - 1].station.id, 400), cost: 1 }];
+    if (state.from && state.to) this.track.push({ points: thinned(state.from, state.to, 120), cost: 3 });
     for (const f of this.flags) {
       const on = f.station.id === state.from || f.station.id === state.to;
       f.label.classList.toggle('on', on);
@@ -139,10 +142,25 @@ export class MapFlags {
       must: f.station.id === selected || ends.includes(f.order),
     }));
     const previous = new Map(this.flags.filter((f) => f.placed).map((f) => [f.station.id, f.placed!.slot]));
-    const max = Math.max(4, Math.min(15, Math.round((w * h) / 68000)));
-    const avoid = this.ride.map((p) => Cesium.SceneTransforms.worldToWindowCoordinates(this.viewer.scene, p)).filter((p) => !!p);
-    const placed = new Map(placeLabels(items, { x: 0, y: 0, w, h }, blocked, max, previous, avoid).map((p) => [p.id, p]));
+    const max = Math.max(5, Math.min(15, Math.round((w * h) / 68000)));
+    const placed = new Map(placeLabels(items, { x: 0, y: 0, w, h }, blocked, max, previous, this.drawnTrack(w, h)).map((p) => [p.id, p]));
     for (const f of this.flags) { f.placed = placed.get(f.station.id) ?? null; f.px = f.x; f.py = f.y; }
+  }
+
+  /** The track as it lies in the picture now. */
+  private drawnTrack(w: number, h: number): Track[] {
+    const out: Track[] = [];
+    for (const { points, cost } of this.track) {
+      let last: Cesium.Cartesian2 | undefined;
+      for (const p of points) {
+        const at = Cesium.SceneTransforms.worldToWindowCoordinates(this.viewer.scene, p);
+        if (at && last && Math.max(at.x, last.x) > 0 && Math.min(at.x, last.x) < w && Math.max(at.y, last.y) > 0 && Math.min(at.y, last.y) < h) {
+          out.push({ line: [last.x, last.y, at.x, at.y], cost });
+        }
+        last = at;
+      }
+    }
+    return out;
   }
 
   private paint(count: number) {

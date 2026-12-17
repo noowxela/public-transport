@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LineData } from '../src/lib/types';
 import { bearing, cameraAxes, fieldOfView, fitView, groundDistance, lens, offAxis, project, turn, type V3 } from '../src/lib/fit';
-import { overlaps, placeLabels } from '../src/lib/labels';
+import { overlaps, placeLabels, type Track } from '../src/lib/labels';
 import { freeFrames, rideSpan, rideView, stationView, tunnelView, wholeLineView, type Panels, type View } from '../src/lib/views';
 import { namesFit } from '../src/components/RideStrip';
 
@@ -64,9 +64,17 @@ describe('station flags', () => {
     expect(out.map((o) => o.id)).toEqual(['b', 'c']);
   });
   it('keeps off the chosen ride where there is a choice', () => {
-    const ride = Array.from({ length: 20 }, (_, k) => ({ x: 300, y: 200 - k * 8 })); // straight up from the dot
-    expect(placeLabels([item('a', 300, 200)], area, [], 5, new Map(), ride)[0].slot).not.toBe(0);
+    const up: Track[] = Array.from({ length: 20 }, (_, k) => ({ line: [300, 200 - k * 8, 300, 192 - k * 8], cost: 3 })); // straight up from the dot
+    expect(placeLabels([item('a', 300, 200)], area, [], 5, new Map(), up)[0].slot).not.toBe(0);
     expect(placeLabels([item('a', 300, 200)], area, [], 5)[0].slot).toBe(0);
+    // a name on a level stretch moves off it, even when it was there before
+    const level: Track[] = [{ line: [0, 200, 800, 200], cost: 3 }];
+    const [a] = placeLabels([item('a', 300, 200)], area, [], 5, new Map([['a', 3]]), level);
+    expect(a.top + 26 < 200 || a.top > 200).toBe(true);
+  });
+  it('does not lead a line past the dot of another station', () => {
+    const [a] = placeLabels([item('a', 300, 200, 9), item('b', 304, 170, 1)], area, [], 1);
+    expect(Math.abs(a.ax - 304) < 13 && a.ay < 170).toBe(false);
   });
   it('never lets one line cross another or run through a name', () => {
     // two ends of a short ride, close together, as on the whole-line view of a phone
