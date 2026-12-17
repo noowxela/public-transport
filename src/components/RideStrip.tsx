@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { LineData } from '../lib/types';
 import { buildSection, heightAt, onDirection0, partPath, type SectionStation } from '../lib/section';
 import { formatMyt, progressAt, type CommuteTrip } from '../lib/schedule';
-import { useSize } from './useSize';
+import { sideways, useSize } from './useSize';
 
 const f = (v: number) => v.toFixed(1);
 
@@ -57,7 +57,7 @@ export function RideStrip({ line, ride, clockMs }: { line: LineData; ride: Commu
   const deep = flat && !phone ? widestTunnel(section.stations) : null;
   return (
     <div className="strip ride">
-      <div className="scroller" ref={scroller}>
+      <div className="scroller" ref={scroller} onWheel={sideways}>
         {w > 0 && (
           <svg className={flat ? 'flat' : 'slanted'} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={'Side view of this ride from ' + nameOf(line, dir.stops[ride.fromStop].stopId) + ' to ' + nameOf(line, dir.stops[ride.toStop].stopId)}>
             <rect className="ground" y={street} width={width} height={height - street} />

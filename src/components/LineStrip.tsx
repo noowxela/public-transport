@@ -3,7 +3,7 @@ import type { LineData } from '../lib/types';
 import type { CommutePair } from '../lib/commutePref';
 import { buildSection, onDirection0, partPath, stationDistances } from '../lib/section';
 import { progressAt, type Trip } from '../lib/schedule';
-import { useSize } from './useSize';
+import { sideways, useSize } from './useSize';
 
 const f = (v: number) => v.toFixed(1);
 
@@ -69,7 +69,7 @@ export function LineStrip({ line, pair, clockMs, trips, selected, onStation }: {
 
   return (
     <div className="strip">
-      <div className="scroller" ref={scroller}>
+      <div className="scroller" ref={scroller} onWheel={sideways}>
         {w > 0 && (
           <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`The line from the side, from Kwasa Damansara to Kajang. ${tunnel.length} stations in the city centre are in tunnel, the rest are on a viaduct.`}>
             <rect className="ground" y={street} width={width} height={height - street} />

@@ -45,9 +45,14 @@ export function RideChooser({ line, pair, clockMs, disabled, onChange, onRide }:
         <StationSelect line={line} label="To" value={pair.to} onChange={(to) => onChange({ to })} />
       </div>
       {choice ? (
-        <div className="trips" role="radiogroup" aria-label="Next trains">
+        <div className="trips" role="radiogroup" aria-label="Next trains" onKeyDown={(e) => {
+          const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+          const to = trips.indexOf(choice) + step;
+          if (!step || !trips[to]) return;
+          e.preventDefault(); setPicked(trips[to].trip.id); (e.currentTarget.children[to] as HTMLElement).focus();
+        }}>
           {trips.map((t) => (
-            <button key={t.trip.id} role="radio" aria-checked={t === choice} onClick={() => setPicked(t.trip.id)}>
+            <button key={t.trip.id} role="radio" aria-checked={t === choice} tabIndex={t === choice ? 0 : -1} onClick={() => setPicked(t.trip.id)}>
               <span>{formatMyt(t.departMs)}</span><span aria-hidden="true">→</span><span>{formatMyt(t.arriveMs)}</span>
               <span>{t.departMs - clockMs > 12 * 3600000 ? shortDate(mytDate(t.departMs)) : waitLabel(clockMs, t.departMs)}</span>
             </button>
@@ -82,7 +87,7 @@ export function RideStatus({ line, ride, status, clockMs, onEnd, onNext }: {
   return (
     <section className="panel status" aria-label="Your ride">
       <div className="head">
-        <div><p>{view.label}</p><h2 className={view.name.length > 17 ? 'small' : undefined}>{view.name}</h2></div>
+        <div role="status"><p>{view.label}</p><h2 className={view.name.length > 17 ? 'small' : undefined}>{view.name}</h2></div>
         <p className="big" aria-hidden="true">{view.big.replace(/^in /, '')}</p>
         <p className="when">{view.when}</p>
         <p className="how">{view.how}</p>

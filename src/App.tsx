@@ -63,6 +63,8 @@ export default function App() {
 
   const [line, setLine] = useState<LineData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  /** the viewer exists and tiles are coming in; the line still needs its terrain heights */
+  const [mapUp, setMapUp] = useState(false);
   const [error, setError] = useState('');
   const [notices, setNotices] = useState<string[]>([]);
   const [hasIon, setHasIon] = useState(false);
@@ -150,6 +152,7 @@ export default function App() {
         setView(first);
         viewer.camera.setView(cameraFor(viewer, viewFor(first)!, panels()));
         if (first === 'tunnels') setSeeThroughState(true);
+        setMapUp(true);
 
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
@@ -417,7 +420,7 @@ export default function App() {
         <Credits line={line} hasIon={hasIon} cesium={credits} />
 
         {status !== 'ready' && (
-          <div className={'loading ' + status} role="status">{status === 'loading' ? 'Loading the map' : 'The map could not start: ' + error.replace(/\.+$/, '') + '. Reload the page, or try another browser.'}</div>
+          <div className={'loading' + (status === 'loading' && mapUp ? ' small' : '')} role="status">{status === 'loading' ? (mapUp ? 'Placing the line on the map' : 'Loading the map') : 'The map could not start: ' + error.replace(/\.+$/, '') + '. Reload the page, or try another browser.'}</div>
         )}
         {perfStats && (
           <div className="fpsbox" aria-live="off">

@@ -18,7 +18,8 @@ export interface ViewerSetup {
 }
 
 const QUALITY_KEY = 'pt.quality2';
-const AUTO_KEY = 'pt.autoQuality';
+/** New name whenever the presets change, so that Auto measures again. */
+const AUTO_KEY = 'pt.autoQuality2';
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },

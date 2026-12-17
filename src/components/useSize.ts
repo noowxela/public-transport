@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useLayoutEffect, useState, type RefObject, type WheelEvent } from 'react';
 
 /** Rounded content size of an element, kept up to date. */
 export function useSize(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
@@ -24,4 +24,9 @@ export function useMedia(query: string): boolean {
     return () => m.removeEventListener('change', read);
   }, [query]);
   return on;
+}
+
+/** An ordinary mouse wheel scrolls a wide strip sideways. */
+export function sideways(e: WheelEvent<HTMLElement>) {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
 }
