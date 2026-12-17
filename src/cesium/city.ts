@@ -154,7 +154,7 @@ export class CityLook {
   night = 0;
   private lastNight = -1;
   /** skylight on shaded facades by day */
-  fill = 0.24;
+  fill = 0.32;
   private clear = new Cesium.Cartesian4();
 
   constructor(private viewer: Cesium.Viewer, private tileset: Cesium.Cesium3DTileset, centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12)) {
@@ -168,7 +168,7 @@ export class CityLook {
         u_night: { type: Cesium.UniformType.FLOAT, value: 0 },
         u_enabled: { type: Cesium.UniformType.FLOAT, value: 1 },
         u_detail: { type: Cesium.UniformType.FLOAT, value: 1 },
-        u_fill: { type: Cesium.UniformType.FLOAT, value: 0.24 },
+        u_fill: { type: Cesium.UniformType.FLOAT, value: 0.32 },
         u_clear: { type: Cesium.UniformType.VEC4, value: new Cesium.Cartesian4() },
         u_eye: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3() },
       },

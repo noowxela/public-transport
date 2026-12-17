@@ -70,15 +70,18 @@ button:disabled { cursor: default; opacity: .5; }
 .timebox strong { font-size: 40px; line-height: 1; font-weight: 800; }
 .timebox .now div { display: flex; flex-direction: column; align-items: flex-end; }
 .date { position: relative; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.date:focus-within, .pick:focus-within, .day:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
-.date input, .pick select, .day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.date:has(:focus-visible), .pick:has(:focus-visible), .day:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.date input, .pick select, .day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; font-size: 16px; opacity: 0; cursor: pointer; }
 .day { position: relative; margin-top: 8px; }
 .day svg { display: block; width: 100%; height: 46px; overflow: visible; }
 .day .fill { fill: var(--ground); }
 .day .edge { fill: none; stroke: var(--street); stroke-width: 1.5; }
 .day .mark { stroke: var(--ink); stroke-width: 2; }
 .day circle { fill: var(--edge); stroke: var(--ink); stroke-width: 2.5; }
-.day input { height: 46px; cursor: ew-resize; }
+/* half a thumb wider on both sides, so that the thumb's centre travels exactly along the curve */
+.day input { left: -22px; width: calc(100% + 44px); height: 46px; appearance: none; cursor: ew-resize; }
+.day input::-webkit-slider-thumb { appearance: none; width: 44px; height: 46px; }
+.day input::-moz-range-thumb { width: 44px; height: 46px; border: 0; }
 .hours { position: relative; height: 17px; margin-top: 3px; font-size: 13px; color: var(--sub); }
 .hours span { position: absolute; transform: translateX(-50%); }
 .playback { display: flex; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }

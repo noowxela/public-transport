@@ -169,7 +169,7 @@ export class Environment {
     this.light.color = Cesium.Color.lerp(c, MOON, night, new Cesium.Color());
     this.light.intensity = 2.2 * (1 - night) + 0.32 * night;
     const { scene } = this.viewer;
-    const dark = night > 0.97;
+    const dark = night > 0.75; // the dimmed daytime sky turns grey before it turns black
     const sky = scene.skyAtmosphere;
     if (sky) { sky.brightnessShift = -0.78 * night; sky.saturationShift = -0.2 * night; sky.show = !dark; }
     for (const body of [scene.skyBox, scene.sun, scene.moon]) if (body) body.show = !dark && !this.throughGround;
