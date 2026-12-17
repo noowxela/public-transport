@@ -101,7 +101,8 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     }
     if (scene.terrainProvider instanceof Cesium.CesiumTerrainProvider) {
       try {
-        buildings = await Cesium.createOsmBuildingsAsync();
+        // Without the black edge lines the blocks read as buildings, and tiles load with less work.
+        buildings = await Cesium.createOsmBuildingsAsync({ showOutline: false });
         // How much detail is loaded, and whether it thins out towards the horizon, is set per graphics preset.
         Object.assign(buildings, {
           maximumScreenSpaceError: 11,

@@ -168,12 +168,6 @@ export function findCommuteTrip(line: LineData, fromMs: number, from = line.comm
   return nextCommuteTrips(line, from, to, fromMs, 1)[0] ?? null;
 }
 
-/** Does the ride between two stops touch a tunnel or cut-and-cover section? */
-export function ridesUnderground(dir: Direction, fromStop: number, toStop: number): boolean {
-  const a = dir.stops[fromStop].i; const b = dir.stops[toStop].i;
-  return dir.kinds.some(([kind, i, j]) => (kind === 'tunnel' || kind === 'cutting') && i <= b && j >= a);
-}
-
 /** The service day a moment belongs to: trains after midnight still run on the previous day's timetable. */
 export function serviceDate(ms: number): string { return mytDate(ms - 3 * 3600 * 1000); }
 

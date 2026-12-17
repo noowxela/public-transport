@@ -32,13 +32,13 @@ export function nightFactor(elevationDeg: number) {
 export interface ImageryLook { brightness: number; gamma: number; saturation: number; contrast: number }
 
 /**
- * Satellite imagery for a night factor. By day it is lifted a little (the tiles are dark green around the city); at
+ * Satellite imagery for a night factor. By day it is lifted (the tiles around the city are dark and dull); at
  * night it loses its colour and a navy veil (see NIGHT_VEIL in environment.ts) goes over it, so that the lit windows
  * and the line are the bright things on the map.
  */
 export function imageryLook(night: number): ImageryLook {
   const mix = (day: number, dark: number) => day + (dark - day) * night;
-  return { brightness: mix(1.1, 0.75), gamma: 1.25, saturation: mix(0.85, 0), contrast: mix(1, 1.15) };
+  return { brightness: mix(1.25, 0.75), gamma: mix(1.2, 1.25), saturation: mix(1.1, 0), contrast: mix(1.08, 1.15) };
 }
 
 /** Unit vector towards the sun in local east-north-up coordinates. */

@@ -105,7 +105,7 @@ button:disabled { cursor: default; opacity: .5; }
 
 /* Cesium's logo is white, so the credits stay on a dark strip in both themes. */
 .credits { position: absolute; left: 28px; bottom: 16px; display: flex; align-items: center; gap: 14px; padding: 4px 10px; background: #0c1d2b; color: #ffffff; font-size: 13px; line-height: 20px; }
-.credits .text { font-weight: 500; }
+.credits .text { flex: none; font-weight: 500; }
 .cesium-credits { min-width: 0; }
 .cesium-credits .cesium-widget-credits { position: static; display: flex; align-items: center; gap: 14px; color: #ffffff; font-size: inherit; text-shadow: none; white-space: nowrap; }
 .cesium-credits a, .cesium-credits .cesium-credit-expand-link { margin: 0; padding: 0; color: #ffffff; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
@@ -207,8 +207,7 @@ text.note { fill: var(--sub); }
 .slanted .stop text { font-family: var(--narrow); fill: var(--ink); font-size: 14px; font-weight: 600; }
 .slanted .stop tspan { fill: var(--sub); font-weight: 500; }
 .ride text.note { font-size: 16px; }
-.train { transition: transform .25s linear; }
-.train path { fill: var(--ink); }
+.train path { fill: var(--ink); transition: transform .25s linear; }
 
 @media (max-width: 1099px) {
   .sign, .credits, .notices, .sources, .fpsbox { left: 16px; }
@@ -220,11 +219,15 @@ text.note { fill: var(--sub); }
   .panel { padding-left: 16px; width: 324px; }
   .strip { margin-left: 20px; }
   .segments button { padding: 0 11px; }
+  /* Cesium ion adds a line of its own to the credits; give them the whole width */
+  .controls { bottom: 52px; }
 }
 
 /* Phones, upright or on their side: less over the map. */
 @media (max-width: 759px), (max-height: 520px) {
-  .phone-only { display: block; margin-bottom: 14px; }
+  .phone-only { display: block; }
+  .popover .phone-only { margin-bottom: 14px; }
+  .wide-only { display: none; }
   .sign, .clock { top: 12px; }
   .sign { left: 12px; }
   .sign .code { width: 44px; height: 44px; font-size: 19px; }
@@ -242,9 +245,9 @@ text.note { fill: var(--sub); }
   .controls .following, .controls > .box { position: fixed; left: 12px; top: 12px; }
   .popover { position: fixed; right: 12px; top: 116px; bottom: auto; width: min(332px, calc(100vw - 24px)); max-height: calc(100dvh - 128px); overflow-y: auto; }
   .popover .phone-only + h2 { margin-top: 14px; }
-  .credits { left: 0; bottom: 0; gap: 10px; padding: 2px 8px; font-size: 12px; }
-  .cesium-credits .cesium-widget-credits { gap: 10px; }
-  .cesium-credits img { height: 16px; }
+  .credits { left: 0; bottom: 0; gap: 9px; max-width: 100%; padding: 2px 8px; font-size: 11.5px; }
+  .cesium-credits .cesium-widget-credits { flex-wrap: wrap; gap: 0 9px; }
+  .cesium-credits img { height: 15px; }
   .sources { position: fixed; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: calc(100dvh - 80px); }
   .flag { font-size: 14px; }
   .app[data-riding] .sign { display: none; }

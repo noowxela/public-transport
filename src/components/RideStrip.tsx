@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { LineData } from '../lib/types';
-import { buildSection, heightAt, onDirection0, partPath, type SectionStation } from '../lib/section';
+import { buildSection, heightAt, onDirection0, partPath, travel, type SectionStation } from '../lib/section';
 import { formatMyt, progressAt, type CommuteTrip } from '../lib/schedule';
 import { sideways, useSize } from './useSize';
 
@@ -40,11 +40,13 @@ export function RideStrip({ line, ride, clockMs }: { line: LineData; ride: Commu
   const d = onDirection0(line, ride.trip.directionId, p.d);
   const start = onDirection0(line, ride.trip.directionId, dir.stops[ride.fromStop].d);
   const car = flat ? (phone ? 15 : 24) : 9;
-  // put the train on the chord under its four cars, so it leans with the ramps
-  const perM = (section.x(d + 50) - section.x(d - 50)) / 100;
-  const half = (2 * car) / perM;
-  const [ya, yb] = [section.y(Math.max(section.from, d - half)), section.y(Math.min(section.to, d + half))];
-  const x = section.x(d); const angle = (Math.atan2(yb - ya, 4 * car) * 180) / Math.PI;
+  const x = section.x(d);
+  // each car sits on its own piece of track, so the set bends over the ramps
+  const joints = [-2, -1, 0, 1, 2].map((k) => (k ? travel(section, d, k * car) : d));
+  const cars = [0, 1, 2, 3].map((k) => {
+    const [xa, ya, xb, yb] = [section.x(joints[k]), section.y(joints[k]), section.x(joints[k + 1]), section.y(joints[k + 1])];
+    return { x: (xa + xb) / 2, y: (ya + yb) / 2, angle: (Math.atan2(yb - ya, Math.max(0.1, xb - xa)) * 180) / Math.PI };
+  });
   const tall = flat ? 13 : 7; const lift = flat ? 5 : 3;
 
   // keep the train in view when the strip is wider than the screen
@@ -91,12 +93,13 @@ export function RideStrip({ line, ride, clockMs }: { line: LineData; ride: Commu
               );
             })}
             {deep !== null && <text className="note" x={f(section.x(deep))} y={f(section.y(deep) + 38)} textAnchor="middle">{Math.round(-heightAt(line.directions['0'], deep))} m below the street</text>}
-            <g className="train" style={{ transform: `translate(${f(x)}px, ${f(section.y(d))}px) rotate(${f(angle)}deg)` }}>
-              {[0, 1, 2, 3].map((k) => {
-                const x0 = (k - 2) * car + 1; const x1 = (k - 1) * car - 1; const nose = car * 0.28; const t = -lift - tall; const b = -lift; const m = t + tall * 0.6;
-                if (k === 3 && ahead === 1) return <path key={k} d={`M${f(x0)} ${t}H${f(x1 - nose)}L${f(x1)} ${f(m)}V${b}H${f(x0)}Z`} />;
-                if (k === 0 && ahead === -1) return <path key={k} d={`M${f(x1)} ${t}H${f(x0 + nose)}L${f(x0)} ${f(m)}V${b}H${f(x1)}Z`} />;
-                return <path key={k} d={`M${f(x0)} ${t}H${f(x1)}V${b}H${f(x0)}Z`} />;
+            <g className="train">
+              {cars.map((c, k) => {
+                const [l, r] = [-car / 2 + 1, car / 2 - 1]; const nose = car * 0.28; const t = -lift - tall; const b = -lift; const m = t + tall * 0.6;
+                const shape = k === 3 && ahead === 1 ? `M${f(l)} ${t}H${f(r - nose)}L${f(r)} ${f(m)}V${b}H${f(l)}Z`
+                  : k === 0 && ahead === -1 ? `M${f(r)} ${t}H${f(l + nose)}L${f(l)} ${f(m)}V${b}H${f(r)}Z`
+                    : `M${f(l)} ${t}H${f(r)}V${b}H${f(l)}Z`;
+                return <path key={k} d={shape} style={{ transform: `translate(${f(c.x)}px, ${f(c.y)}px) rotate(${f(c.angle)}deg)` }} />;
               })}
             </g>
           </svg>

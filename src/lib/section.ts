@@ -1,5 +1,5 @@
 // Side view ("section") of the line for the strip under the map: real distances and heights, no Cesium, no DOM.
-import type { Direction, LineData, TrackKind } from './types';
+import type { Direction, LineData } from './types';
 
 /** Distance along direction 0 (m) -> x (px). */
 export type Scale = (d: number) => number;
@@ -28,11 +28,6 @@ export function heightAt(dir: Direction, d: number): number {
   let lo = 0; let hi = p.length - 1;
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (p[mid][3] <= d) lo = mid; else hi = mid; }
   return p[lo][2] + ((p[hi][2] - p[lo][2]) * (d - p[lo][3])) / (p[hi][3] - p[lo][3]);
-}
-
-export function kindAtDistance(dir: Direction, d: number): TrackKind {
-  const k = dir.kinds.find(([, from, to]) => d >= dir.path[from][3] && d <= dir.path[to][3]);
-  return k?.[0] ?? (heightAt(dir, d) < 0 ? 'tunnel' : 'elevated');
 }
 
 /** Both directions use the same alignment; express a position on either one as a distance along direction 0. */
@@ -145,7 +140,14 @@ export function partPath(line: LineData, s: Pick<Section, 'x' | 'y'>, a: number,
   return toPath(thin(samples(line.directions['0'], lo, hi).map((d) => [s.x(d), s.y(d)] as [number, number])));
 }
 
-/** Station whose x is closest to a pointer position. */
-export function nearestStation(stations: SectionStation[], px: number): SectionStation {
-  return stations.reduce((best, s) => (Math.abs(s.x - px) < Math.abs(best.x - px) ? s : best));
+/** Move `px` along the drawn track from a distance (negative = back); steep ramps use up their length faster. */
+export function travel(s: Pick<Section, 'x' | 'y' | 'from' | 'to'>, d: number, px: number): number {
+  const step = (Math.sign(px) * 100) / (s.x(d + 50) - s.x(d - 50)); // metres for about one px across
+  let left = Math.abs(px);
+  for (let at = d; ;) {
+    const next = Math.min(s.to, Math.max(s.from, at + step));
+    const length = Math.hypot(s.x(next) - s.x(at), s.y(next) - s.y(at));
+    if (next === at || length >= left) return at + (length ? (next - at) * (left / length) : 0);
+    left -= length; at = next;
+  }
 }

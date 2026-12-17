@@ -12,7 +12,7 @@ export function Credits({ line, hasIon, cesium }: { line: LineData | null; hasIo
     <>
       <div className="credits" data-block>
         <div ref={cesium} className="cesium-credits" />
-        <button className="text" onClick={() => setOpen(!open)} aria-expanded={open}>Data and credits</button>
+        <button className="text" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Data and credits"><span className="wide-only">Data and credits</span><span className="phone-only">Credits</span></button>
       </div>
       {open && (
         <section className="sources" aria-label="Data and credits" data-block onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>

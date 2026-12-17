@@ -123,7 +123,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     lamps = mix(pt_lamps(bays, low, litFrac * pow(0.86, low), footprint * 0.75, seed), pt_lamps(bays, low + 1.0, litFrac * pow(0.86, low + 1.0), footprint * 0.75, seed), smoothstep(0.55, 1.0, level - low));
   }
   vec3 lamp = mix(vec3(1.0, 0.76, 0.45), vec3(0.86, 0.92, 1.0), step(0.72, fract(rnd * 53.3) + 0.2 * (wv - 0.5)));
-  vec3 emissive = lamp * lamps * u_night * 1.5;
+  vec3 emissive = lamp * lamps * u_night * 1.7;
 
   float isRoof = smoothstep(0.55, 0.75, abs(nL.z));
   vec3 albedo = mix(wallAlbedo, roof, isRoof);
@@ -154,7 +154,7 @@ export class CityLook {
   night = 0;
   private lastNight = -1;
   /** skylight on shaded facades by day */
-  fill = 0.32;
+  fill = 0.5;
   private clear = new Cesium.Cartesian4();
 
   constructor(private viewer: Cesium.Viewer, private tileset: Cesium.Cesium3DTileset, centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12)) {
@@ -168,7 +168,7 @@ export class CityLook {
         u_night: { type: Cesium.UniformType.FLOAT, value: 0 },
         u_enabled: { type: Cesium.UniformType.FLOAT, value: 1 },
         u_detail: { type: Cesium.UniformType.FLOAT, value: 1 },
-        u_fill: { type: Cesium.UniformType.FLOAT, value: 0.32 },
+        u_fill: { type: Cesium.UniformType.FLOAT, value: 0.5 },
         u_clear: { type: Cesium.UniformType.VEC4, value: new Cesium.Cartesian4() },
         u_eye: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3() },
       },

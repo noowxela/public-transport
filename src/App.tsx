@@ -101,7 +101,9 @@ export default function App() {
     const box = (selector: string) => { const r = el.querySelector(selector)?.getBoundingClientRect(); return r?.width ? { x: r.left - area.left, y: r.top - area.top, w: r.width, h: r.height } : null; };
     const clock = box('.chip') ?? box('.timebox');
     if (clock && clock.w > 200) clock.h = Math.max(clock.h, 202);
-    return { w: Math.max(1, el.clientWidth), h: Math.max(1, el.clientHeight), sign: box('.sign'), clock, foot: box('.chip') ? 24 : 60 };
+    const h = Math.max(1, el.clientHeight);
+    const foot = h - (box(box('.chip') ? '.credits' : '.controls')?.y ?? h - 60);
+    return { w: Math.max(1, el.clientWidth), h, sign: box('.sign'), clock, foot };
   };
   const portrait = () => { const { w, h } = panels(); return w / h < 1.15; };
   const viewFor = (v: ViewName): View | null => {

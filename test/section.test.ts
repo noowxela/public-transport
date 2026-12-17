@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LineData } from '../src/lib/types';
-import { buildSection, heightAt, kindAtDistance, nearestStation, onDirection0, partPath, sectionScale, stationDistances, thin } from '../src/lib/section';
+import { buildSection, heightAt, onDirection0, partPath, sectionScale, stationDistances, thin, travel } from '../src/lib/section';
 import { serviceDate, shortDate, tripsInWindow, trainsThroughDay, waitLabel } from '../src/lib/schedule';
 
 const line = JSON.parse(readFileSync('public/data/lines/kajang/line.json', 'utf8')) as LineData;
@@ -31,13 +31,11 @@ describe('section drawing', () => {
     expect(s.stations.filter((q) => q.under)).toHaveLength(7);
     expect(s.tubes).toHaveLength(1);
   });
-  it('knows heights and track kinds', () => {
+  it('knows heights', () => {
     const dir = line.directions['0'];
     const at = (id: string) => stationDistances(line).find((q) => q.id === id)!.d;
     expect(heightAt(dir, at('KG14'))).toBeGreaterThan(5);
     expect(heightAt(dir, at('KG18A'))).toBeLessThan(-20);
-    expect(kindAtDistance(dir, at('KG16'))).toBe('tunnel');
-    expect(kindAtDistance(dir, at('KG30'))).toBe('elevated');
   });
   it('maps both directions onto the same drawing', () => {
     for (const st of ['KG05', 'KG16', 'KG30']) {
@@ -53,12 +51,18 @@ describe('section drawing', () => {
     const end = buildSection(line, { ...opts, ids: ['KG34', 'KG35'], x0: 70, x1: 1000, trueShare: 1, bleed: true });
     expect(end.to).toBeLessThanOrEqual(line.directions['0'].lengthM);
   });
+  it('moves along the drawn track by its length, also on the ramps', () => {
+    const z = buildSection(line, { ...opts, ids: ['KG14', 'KG15', 'KG16'], street: 104, x0: 70, x1: 1000, trueShare: 0.7, up: 2.3, down: 2.4, bleed: true });
+    for (let d = z.from + 400; d < z.to - 400; d += 50) {
+      const a = travel(z, d, 24); const b = travel(z, d, -24);
+      expect(a).toBeGreaterThan(d); expect(b).toBeLessThan(d);
+      const chord = Math.hypot(z.x(a) - z.x(d), z.y(a) - z.y(d));
+      expect(chord).toBeLessThan(24.1); expect(chord).toBeGreaterThan(21);
+    }
+    expect(travel(z, z.to, 24)).toBe(z.to);
+  });
   it('thins straight runs only', () => {
     expect(thin([[0, 0], [1, 0], [2, 0], [3, 5], [4, 5]])).toEqual([[0, 0], [2, 0], [3, 5], [4, 5]]);
-  });
-  it('finds the station under the pointer', () => {
-    expect(nearestStation(s.stations, s.stations[10].x + 4).id).toBe(ids[10]);
-    expect(nearestStation(s.stations, -100).id).toBe('KG04');
   });
 });
 

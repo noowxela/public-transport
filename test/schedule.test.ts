@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LineData } from '../src/lib/types';
-import { addDays, commuteRoute, findCommuteTrip, nextCommuteTrips, ridesUnderground, formatMyt, mytDate, nextDepartures, progressAt, serviceDayStart, servicesOn, tripStartsOn, tripsInWindow, weekdayIndex } from '../src/lib/schedule';
+import { addDays, commuteRoute, findCommuteTrip, nextCommuteTrips, formatMyt, mytDate, nextDepartures, progressAt, serviceDayStart, servicesOn, tripStartsOn, tripsInWindow, weekdayIndex } from '../src/lib/schedule';
 
 import { changeCommute, resolveCommute } from '../src/lib/commutePref';
 
@@ -102,13 +102,6 @@ describe('rides between any two stations', () => {
   it('returns nothing for the same or an unknown station', () => {
     expect(nextCommuteTrips(line, 'KG15', 'KG15', at)).toEqual([]);
     expect(nextCommuteTrips(line, 'KG15', 'XX', at)).toEqual([]);
-  });
-  it('knows which rides go underground', () => {
-    const ug = (a: string, b: string) => { const r = commuteRoute(line, a, b)!; return ridesUnderground(r.dir, r.fromStop, r.toStop); };
-    expect(ug('KG15', 'KG14')).toBe(true);
-    expect(ug('KG04', 'KG35')).toBe(true);
-    expect(ug('KG35', 'KG30')).toBe(false);
-    expect(ug('KG09', 'KG12')).toBe(false);
   });
 });
 
