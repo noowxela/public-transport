@@ -1,7 +1,7 @@
 // Placement of the station flags on the map: a label box near each dot, joined by a short line. No DOM.
 
 export interface Rect { x: number; y: number; w: number; h: number }
-export interface LabelItem { id: string; /** dot position */ x: number; y: number; /** label box size */ w: number; h: number; /** higher wins */ priority: number }
+export interface LabelItem { id: string; /** dot position */ x: number; y: number; /** label box size */ w: number; h: number; /** higher wins */ priority: number; /** shown even when its line cannot avoid crossing another */ must?: boolean }
 export interface PlacedLabel { id: string; left: number; top: number; /** where the line meets the box */ ax: number; ay: number; slot: number }
 
 /** Box centre relative to the dot: [share of half the box width, extra px] and [share of half the height, extra px]. */
@@ -30,39 +30,56 @@ function boxAt(item: LabelItem, slot: number): Rect {
   return { x: cx - item.w / 2, y: cy - item.h / 2, w: item.w, h: item.h };
 }
 
+type Line = [number, number, number, number];
+
+const side = (x1: number, y1: number, x2: number, y2: number, x: number, y: number) => Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1));
+const crosses = ([a, b, c, d]: Line, [e, f, g, h]: Line) =>
+  side(a, b, c, d, e, f) !== side(a, b, c, d, g, h) && side(e, f, g, h, a, b) !== side(e, f, g, h, c, d);
+/** Does a line run through a box (an end just touching its edge does not count)? */
+const through = (l: Line, { x, y, w, h }: Rect) => {
+  const [l0, t, r, b] = [x + 1, y + 1, x + w - 1, y + h - 1];
+  return (l[2] > l0 && l[2] < r && l[3] > t && l[3] < b) || crosses(l, [l0, t, r, b]) || crosses(l, [l0, b, r, t]);
+};
+
+/** Where the line from the dot meets the label box. */
+function anchor(item: LabelItem, box: Rect): [number, number] {
+  const beside = box.y <= item.y && box.y + box.h >= item.y;
+  return beside
+    ? [box.x > item.x ? box.x : box.x + box.w, box.y + box.h / 2]
+    : [Math.min(box.x + box.w, Math.max(box.x, item.x)), box.y > item.y ? box.y : box.y + box.h];
+}
+
 /**
  * Greedy placement in priority order. A label keeps its previous slot while that still fits, so labels do not jump
- * around during camera moves; one that fits nowhere is left out (its dot stays). Points in `avoid` (the chosen ride)
- * are kept clear where there is a choice.
+ * around during camera moves; one that fits nowhere is left out (its dot stays), and so is one whose line would cross
+ * the line or the name of another. Points in `avoid` (the chosen ride) are kept clear where there is a choice.
  */
 export function placeLabels(items: LabelItem[], area: Rect, blocked: Rect[], max: number, previous: Map<string, number> = new Map(), avoid: { x: number; y: number }[] = []): PlacedLabel[] {
   const dots = items.map((i) => ({ id: i.id, r: { x: i.x - 8, y: i.y - 8, w: 16, h: 16 } }));
-  const taken: Rect[] = [];
+  const taken: { box: Rect; line: Line }[] = [];
   const out: PlacedLabel[] = [];
   for (const item of [...items].sort((a, b) => b.priority - a.priority)) {
     if (out.length >= max) break;
     const before = previous.get(item.id);
     const order = SLOTS.map((_, k) => k);
     if (before !== undefined) order.unshift(...order.splice(before, 1));
-    let best: { box: Rect; slot: number; covers: number } | null = null;
+    let best: { box: Rect; line: Line; slot: number; cost: number } | null = null;
     for (const slot of order) {
       const box = boxAt(item, slot);
       const inside = box.x >= area.x + 4 && box.y >= area.y + 4 && box.x + box.w <= area.x + area.w - 4 && box.y + box.h <= area.y + area.h - 4;
-      if (!inside || blocked.some((b) => overlaps(box, b, 6)) || taken.some((b) => overlaps(box, b, 6))) continue;
+      if (!inside || blocked.some((b) => overlaps(box, b, 6)) || taken.some((t) => overlaps(box, t.box, 6))) continue;
       if (dots.some((d) => d.id !== item.id && overlaps(box, d.r, 1))) continue;
-      const covers = avoid.reduce((n, p) => n + (overlaps(box, { x: p.x, y: p.y, w: 0, h: 0 }, 4) ? 1 : 0), 0);
-      if (!best || covers < best.covers) best = { box, slot, covers };
-      if (!covers) break;
+      const line: Line = [item.x, item.y, ...anchor(item, box)];
+      const tangled = taken.some((t) => crosses(line, t.line) || through(line, t.box) || through(t.line, box));
+      if (tangled && !item.must) continue;
+      const cost = (tangled ? 1000 : 0) + avoid.reduce((n, p) => n + (overlaps(box, { x: p.x, y: p.y, w: 0, h: 0 }, 4) ? 1 : 0), 0);
+      if (!best || cost < best.cost) best = { box, line, slot, cost };
+      if (!cost) break;
     }
     if (!best) continue;
-    const { box, slot } = best;
-    taken.push(box);
-    const beside = box.y <= item.y && box.y + box.h >= item.y;
-    out.push({
-      id: item.id, left: box.x, top: box.y, slot,
-      ax: beside ? (box.x > item.x ? box.x : box.x + box.w) : Math.min(box.x + box.w, Math.max(box.x, item.x)),
-      ay: beside ? box.y + box.h / 2 : box.y > item.y ? box.y : box.y + box.h,
-    });
+    const { box, line, slot } = best;
+    taken.push({ box, line });
+    out.push({ id: item.id, left: box.x, top: box.y, slot, ax: line[2], ay: line[3] });
   }
   return out;
 }

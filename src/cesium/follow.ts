@@ -1,6 +1,8 @@
 import * as Cesium from 'cesium';
-import { bearing, offAxis, turn } from '../lib/fit';
+import { bearing, fieldOfView, lens, offAxis, turn } from '../lib/fit';
+import { TRAIN_LENGTH } from '../lib/track';
 import { SKYLINE } from '../lib/views';
+import type { Shot } from './clearView';
 import type { TrainManager } from './trains';
 
 /** Where the camera sits relative to the train, on the viaduct and in a tunnel (looking down through the ground). */
@@ -8,6 +10,8 @@ const SHOT = {
   open: { pitch: -8, range: 175, lift: 9 },
   under: { pitch: -28, range: 200, lift: 2 },
 };
+/** Half the width of the picture at the train is at least this many metres, so that a narrow map steps back. */
+const HALF_WIDTH_M = 75;
 /** Seconds for the flight from the current view to the train. */
 const FLIGHT_S = 1.9;
 /** The view turns towards the skyline at most this fast (degrees per second at 1x). */
@@ -32,8 +36,8 @@ export class CameraFollow {
   under = false;
   onChange: (() => void) | null = null;
   onUnder: ((under: boolean) => void) | null = null;
-  /** called every frame with the train's position, and with null when following ends */
-  onTrain: ((position: Cesium.Cartesian3 | null, under: boolean) => void) | null = null;
+  /** called every frame with the train's position and what to keep in sight, and with null when following ends */
+  onTrain: ((position: Cesium.Cartesian3 | null, shot: Shot | null) => void) | null = null;
 
   private heading = NaN;
   private side = 0;
@@ -83,7 +87,7 @@ export class CameraFollow {
     this.removeFrame?.();
     this.removeFrame = null;
     this.viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
-    this.onTrain?.(null, false);
+    this.onTrain?.(null, null);
     this.setUnder(false);
     this.onChange?.();
   }
@@ -125,7 +129,10 @@ export class CameraFollow {
       const limit = TURN_RATE * pace * dt;
       this.heading += Cesium.Math.clamp(turn(this.heading, towards) * ease(dt, 1.5), -limit, limit);
     }
-    const goal = this.under ? SHOT.under : SHOT.open;
+    const goal = { ...(this.under ? SHOT.under : SHOT.open) };
+    const { clientWidth: w, clientHeight: hPx } = scene.canvas;
+    const [across] = fieldOfView(lens(w, hPx), w, hPx);
+    goal.range = Math.max(goal.range, HALF_WIDTH_M / Math.tan(across / 2));
     const before = { ...this.shot };
     const k = this.fresh ? 1 : ease(dt * pace, 1.1);
     this.shot = { pitch: before.pitch + (goal.pitch - before.pitch) * k, range: before.range + (goal.range - before.range) * k, lift: before.lift + (goal.lift - before.lift) * k };
@@ -146,16 +153,20 @@ export class CameraFollow {
     }
     this.fresh = false;
 
+    const eye = Cesium.Matrix4.multiplyByPoint(frame, offset, new Cesium.Cartesian3());
     const s = this.flight ? (now - this.flight.start) / 1000 / FLIGHT_S : 1;
     if (this.flight && s < 1) {
       this.flight.offset = offset;
-      this.fly(target, Cesium.Matrix4.multiplyByPoint(frame, offset, new Cesium.Cartesian3()), up, s * s * s * (s * (s * 6 - 15) + 10));
+      this.fly(target, eye, up, s * s * s * (s * (s * 6 - 15) + 10));
       scene.requestRender();
     } else {
       this.flight = null;
       camera.lookAtTransform(frame, offset);
     }
-    this.onTrain?.(pose.position, this.under);
+    // keep the train in sight, and in a tunnel some of the tube around it
+    const spot = (m: number) => this.trains.poseAt(this.tripId!, clock.currentTime, m)?.position ?? pose.position;
+    const around = (m: number): Shot['ends'] => [spot(TRAIN_LENGTH / 2 + m), spot(-TRAIN_LENGTH / 2 - m)];
+    this.onTrain?.(pose.position, { eye, ends: around(2), stage: around(this.under ? 30 : 10), street: c.height - h, pace });
   }
 
   /** One step of the flight in: close in on the train at a steady zoom rate while turning to face it. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { BUILDING_TYPES, classifyBuilding, decodeBuilding, encodeBuilding, encodedStyleDefines, encodedStyleJson, fallbackStyleJson } from '../src/lib/buildingStyle';
+import { BUILDING_TYPES, classifyBuilding, decodeBuilding, encodeBuilding, encodedStyleDefines, encodedStyleJson, encodeGone, fallbackStyleJson, GONE } from '../src/lib/buildingStyle';
 import { qualitySettings } from '../src/cesium/environment';
 import { FACADE_GLSL } from '../src/cesium/city';
 import * as Cesium from 'cesium';
@@ -36,6 +36,18 @@ describe('building style encoding', () => {
     expect(decodeBuilding([255, 255, 255])).toBeNull();
   });
 
+  it('carries how far a building has been taken away next to its type', () => {
+    for (const type of Object.values(BUILDING_TYPES)) {
+      const [r, g, b] = encodeBuilding(12, type, 5);
+      for (const gone of [0, 1, GONE]) {
+        const green = encodeGone(encodeGone(g, 7), gone);
+        expect(green).toBeLessThan(250);
+        expect(decodeBuilding([r, green, b])).toEqual({ height: 12, type, hash: 5, gone });
+      }
+    }
+    expect(encodeGone(255, GONE)).toBe(255); // not styled yet
+  });
+
   it('emits style JSON with the expected defines and alpha', () => {
     const s = encodedStyleJson(0.35);
     expect(Object.keys(encodedStyleDefines())).toEqual(['hgt', 'btype', 'bhash']);
@@ -48,7 +60,7 @@ describe('building style encoding', () => {
   it('ships a shader that defines fragmentMain and uses only declared uniforms', () => {
     expect(FACADE_GLSL).toContain('void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material)');
     const used = new Set(FACADE_GLSL.match(/u_[A-Za-z]+/g));
-    expect([...used].sort()).toEqual(['u_clear', 'u_detail', 'u_enabled', 'u_eye', 'u_eyeToLocal', 'u_fill', 'u_night', 'u_pixelSize']);
+    expect([...used].sort()).toEqual(['u_clear', 'u_detail', 'u_enabled', 'u_eye', 'u_eyeToLocal', 'u_fill', 'u_night', 'u_pixelSize', 'u_trainA', 'u_trainB']);
     // GLSL ES 1.00 safety: no integer modulo / bit ops / matrix-from-matrix constructors
     expect(FACADE_GLSL).not.toMatch(/mat3\(u_/);
     expect(FACADE_GLSL).not.toMatch(/[^&]&[^&]|<<|>>/);

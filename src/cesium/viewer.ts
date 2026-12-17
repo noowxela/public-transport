@@ -3,6 +3,7 @@ import { CityLook } from './city';
 import { Environment, QUALITY_CHOICES, QUALITIES, type Quality, type QualityChoice } from './environment';
 import { RenderPacer } from './renderPacer';
 import { PerfMonitor } from './perfMonitor';
+import { lens } from '../lib/fit';
 
 export interface ViewerSetup {
   viewer: Cesium.Viewer;
@@ -160,6 +161,12 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     window.clearInterval(watchdog);
     setup.onRenderError?.('Rendering stopped after repeated errors. Reload the page or pick a lower Graphics preset.');
   }, 1000);
+  // The lens follows the shape of the map, see lens().
+  scene.preRender.addEventListener(() => {
+    const fov = lens(scene.canvas.clientWidth || 1, scene.canvas.clientHeight || 1);
+    const frustum = viewer.camera.frustum as Cesium.PerspectiveFrustum;
+    if (Math.abs((frustum.fov ?? 0) - fov) > 1e-4) frustum.fov = fov;
+  });
   // From far away terrain tiles are coarser than the viaduct is high and swallow parts of the line and its stations,
   // so only depth-test against terrain when the camera is low enough for hills to matter.
   scene.preRender.addEventListener(() => { scene.globe.depthTestAgainstTerrain = viewer.camera.positionCartographic.height < 15000; });

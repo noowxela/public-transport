@@ -1,5 +1,6 @@
 import * as Cesium from 'cesium';
-import { encodedStyleJson, fallbackStyleJson } from '../lib/buildingStyle';
+import { encodedStyleJson, fallbackStyleJson, GONE, TYPE_BASE, TYPE_STEP } from '../lib/buildingStyle';
+import { ClearView, type Shot } from './clearView';
 
 /**
  * Procedural facades for Cesium OSM Buildings. The tileset style encodes each building's estimated height, type
@@ -28,26 +29,33 @@ float pt_lamps(vec2 bays, float level, float share, vec2 footprint, float seed) 
 vec3 pt_pick4(float r, vec3 a, vec3 b, vec3 c, vec3 d) {
   return r < 0.25 ? a : (r < 0.5 ? b : (r < 0.75 ? c : d));
 }
-// Clear the view of the train being followed: a widening cone from the camera to it, with a dithered edge. The camera
-// comes in as our own uniform so that the shadow pass, which has the sun as its camera, drops the same pixels.
-void pt_clearView(vec3 world) {
-  if (u_clear.w <= 0.0) return;
-  vec3 toTrain = u_clear.xyz - u_eye;
-  float len2 = dot(toTrain, toTrain);
-  float t = dot(world - u_eye, toTrain) / len2;
-  if (t <= 0.0 || t >= 1.0) return;
-  float off = length(world - u_eye - toTrain * t) / mix(6.0, u_clear.w, t);
-  float keep = max(smoothstep(0.92, 1.08, off), smoothstep(0.93, 0.99, t));
-  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-  float threshold = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
-  if (keep <= threshold) discard;
+// Buildings in front of the train being followed go as a whole: clearView.ts raises their level of "gone" and they
+// dissolve. It only knows where the middle of a building is, so for a wide one there is also a slot as large as the
+// train on the line of sight. The camera comes in as our own uniform so that the shadow pass, which has the sun as its
+// camera, drops the same parts.
+float pt_hides(vec3 p) {
+  vec3 up = normalize(u_eye);
+  vec3 a = u_trainA - up * dot(u_trainA, up);
+  vec3 d = u_trainB - up * dot(u_trainB, up) - a;
+  vec3 q = p - up * dot(p, up);
+  // where along the train (0..1) the line of sight through this point arrives, and how far the train is behind it
+  float k = dot(cross(a, q), up) / dot(cross(q, d), up);
+  vec3 goal = a + d * clamp(k, 0.0, 1.0);
+  float t = dot(q, goal) / dot(goal, goal);
+  if (!(t > 0.01 && t < 0.97)) return 0.0;
+  float above = dot(p, up) / t - dot(mix(u_trainA, u_trainB, clamp(k, 0.0, 1.0)), up);
+  return 1.0 - smoothstep(0.0, 1.5, max(max(-k, k - 1.0) * length(d), max(-2.0 - above, above - 6.5)));
 }
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-  pt_clearView(fsInput.attributes.positionWC);
   vec3 enc = floor(material.baseColor.rgb * 255.0 + 0.5);
-  if (u_enabled < 0.5 || enc.g > 249.0) return;
+  bool styled = enc.g < 249.5;
+  float btype = floor((enc.g - ${TYPE_BASE}.0) / ${TYPE_STEP}.0);
+  float gone = styled ? (enc.g - ${TYPE_BASE}.0 - btype * ${TYPE_STEP}.0) / ${GONE}.0 : 0.0;
+  if (u_clear > 0.5) gone = max(gone, pt_hides(czm_inverseViewRotation * fsInput.attributes.positionEC + (czm_viewerPositionWC - u_eye)));
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+  if (1.0 - gone <= fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))))) discard;
+  if (u_enabled < 0.5 || !styled) return;
   float hgt = max(enc.r, 1.0);
-  float btype = floor((enc.g - 5.0) / 40.0 + 0.5);
   float rnd = enc.b / 251.0;
   float rnd2 = fract(rnd * 37.17 + 0.31);
   float rnd3 = fract(rnd * 91.73 + 0.57);
@@ -155,7 +163,8 @@ export class CityLook {
   private lastNight = -1;
   /** skylight on shaded facades by day */
   fill = 0.5;
-  private clear = new Cesium.Cartesian4();
+  private clearing = false;
+  private clearView: ClearView;
 
   constructor(private viewer: Cesium.Viewer, private tileset: Cesium.Cesium3DTileset, centre = Cesium.Cartesian3.fromDegrees(101.69, 3.12)) {
     this.localFromWorld = Cesium.Matrix4.inverseTransformation(Cesium.Transforms.eastNorthUpToFixedFrame(centre), new Cesium.Matrix4());
@@ -169,11 +178,14 @@ export class CityLook {
         u_enabled: { type: Cesium.UniformType.FLOAT, value: 1 },
         u_detail: { type: Cesium.UniformType.FLOAT, value: 1 },
         u_fill: { type: Cesium.UniformType.FLOAT, value: 0.5 },
-        u_clear: { type: Cesium.UniformType.VEC4, value: new Cesium.Cartesian4() },
-        u_eye: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3() },
+        u_clear: { type: Cesium.UniformType.FLOAT, value: 0 },
+        u_eye: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3(1, 0, 0) },
+        u_trainA: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3() },
+        u_trainB: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3() },
       },
       fragmentShaderText: FACADE_GLSL,
     });
+    this.clearView = new ClearView(viewer, tileset, this.localFromWorld, () => this.usingShader);
     this.remove = viewer.scene.preRender.addEventListener(() => this.tick());
     this.apply(this.opts);
   }
@@ -195,17 +207,24 @@ export class CityLook {
 
   get usingShader() { return this.opts.shader && !this.failed; }
 
-  /** Keep buildings out of the way between the camera and a point (world position, radius in metres there); null = off. */
-  setClearView(at: Cesium.Cartesian3 | null, radius = 45) {
-    if (!at && this.clear.w === 0) return;
-    this.clear = at ? new Cesium.Cartesian4(at.x, at.y, at.z, radius) : new Cesium.Cartesian4();
-    this.shader.setUniform('u_clear', this.clear);
+  /** Keep buildings out of the way between the camera and the train it follows; null = leave them alone. */
+  setClearView(shot: Shot | null) {
+    if (!shot && !this.clearing) return;
+    this.clearing = !!shot;
+    this.clearView.set(shot);
+    this.shader.setUniform('u_clear', shot ? 1 : 0);
+    if (!shot) return;
+    const eye = Cesium.Cartesian3.clone(this.viewer.camera.positionWC, new Cesium.Cartesian3());
+    this.shader.setUniform('u_eye', eye);
+    this.shader.setUniform('u_trainA', Cesium.Cartesian3.subtract(shot.ends[0], eye, new Cesium.Cartesian3()));
+    this.shader.setUniform('u_trainB', Cesium.Cartesian3.subtract(shot.ends[1], eye, new Cesium.Cartesian3()));
   }
 
   /** Turn the shader off for good (e.g. after a render error) and keep the plain-colour style. */
   disableShader() { this.failed = true; this.apply({}); }
 
   private tick() {
+    this.clearView.tick();
     const cam = this.viewer.camera;
     Cesium.Matrix4.multiply(this.localFromWorld, cam.inverseViewMatrix, this.scratch);
     this.shader.setUniform('u_eyeToLocal', Cesium.Matrix4.clone(this.scratch, new Cesium.Matrix4()));
@@ -215,7 +234,6 @@ export class CityLook {
     this.shader.setUniform('u_pixelSize', (2 * Math.tan(fovy / 2)) / h);
     this.shader.setUniform('u_night', this.night);
     this.shader.setUniform('u_fill', this.fill);
-    if (this.clear.w > 0) this.shader.setUniform('u_eye', Cesium.Cartesian3.clone(cam.positionWC, new Cesium.Cartesian3()));
     // lit windows carry the night skyline, so they stay separate twice as far out as the daytime grid does
     this.shader.setUniform('u_detail', this.opts.detail * (1 + this.night));
     // The default image-based lighting is a daytime sky; fade it out at night so walls do not glow.
@@ -225,5 +243,5 @@ export class CityLook {
     }
   }
 
-  destroy() { this.remove(); }
+  destroy() { this.remove(); this.clearView.destroy(); }
 }

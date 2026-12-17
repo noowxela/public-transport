@@ -50,6 +50,16 @@ export function project(point: V3, camera: V3, headingDeg: number, pitchDeg: num
   return [dot(d, right) / z / Math.tan(fovX / 2), dot(d, up) / z / Math.tan(fovY / 2)];
 }
 
+/**
+ * Field of view for a map of this shape (it applies to the longer side, as in Cesium): 60 degrees across, but no more
+ * than 42 up and down. On the near-square map of a phone a wider lens shrinks the skyline and fills half the picture
+ * with the ground in front of the camera.
+ */
+export function lens(width: number, height: number): number {
+  const across = Math.min(Math.tan(30 * RAD), (Math.tan(21 * RAD) * width) / height);
+  return 2 * Math.atan(width >= height ? across : (across * height) / width);
+}
+
 /** Horizontal and vertical field of view of a Cesium perspective frustum, whose fov applies to the longer side. */
 export function fieldOfView(fov: number, width: number, height: number): [number, number] {
   const other = (ratio: number) => 2 * Math.atan(Math.tan(fov / 2) * ratio);

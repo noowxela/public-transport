@@ -152,7 +152,7 @@ export default function App() {
         viewer.clock.multiplier = speed;
         const first: ViewName = params.get('view') === 'underground' ? 'tunnels' : params.get('view') === 'line' ? 'line' : 'ride';
         setView(first);
-        viewer.camera.setView(cameraFor(viewer, viewFor(first)!, panels()));
+        viewer.camera.setView(cameraFor(viewFor(first)!, panels()));
         if (first === 'tunnels') setSeeThroughState(true);
         setMapUp(true);
 
@@ -190,8 +190,8 @@ export default function App() {
         const follow = new CameraFollow(viewer, trains);
         follow.onChange = () => setFollowTrip(follow.tripId);
         follow.onUnder = setTrainUnder;
-        follow.onTrain = (at, under) => {
-          setup.city?.setClearView(at, under ? 130 : 45);
+        follow.onTrain = (at, shot) => {
+          setup.city?.setClearView(shot);
           flags.trainPosition = at && offsetUp(at, 4);
         };
         followRef.current = follow;
@@ -253,7 +253,7 @@ export default function App() {
     if (!v || v.isDestroyed() || !shown || followRef.current?.active || !stageSize.w) return;
     const target = viewFor(shown);
     v.resize();
-    if (target) { v.camera.cancelFlight(); v.camera.setView(cameraFor(v, target, panels())); v.scene.requestRender(); }
+    if (target) { v.camera.cancelFlight(); v.camera.setView(cameraFor(target, panels())); v.scene.requestRender(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageSize.w, stageSize.h]);
 
@@ -271,7 +271,7 @@ export default function App() {
   const flyTo = (v: View) => {
     const s = setupRef.current; if (!s) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pose = cameraFor(s.viewer, v, panels());
+    const pose = cameraFor(v, panels());
     if (still) s.viewer.camera.setView(pose); else s.viewer.camera.flyTo({ ...pose, duration: 1.8 });
   };
   /** Stop riding or following and go to one of the fixed views. */

@@ -136,6 +136,7 @@ export class MapFlags {
     const items: LabelItem[] = this.flags.filter((f) => f.seen).map((f) => ({
       id: f.station.id, x: f.x, y: f.y, w: f.w, h: f.h,
       priority: (f.station.id === selected ? 400 : ends.includes(f.order) ? 300 : riding(f) ? 200 : f.order === 0 || f.order === this.flags.length - 1 ? 120 : 100) - f.dist / 1000,
+      must: f.station.id === selected || ends.includes(f.order),
     }));
     const previous = new Map(this.flags.filter((f) => f.placed).map((f) => [f.station.id, f.placed!.slot]));
     const max = Math.max(4, Math.min(15, Math.round((w * h) / 68000)));

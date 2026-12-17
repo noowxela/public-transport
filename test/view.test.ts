@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LineData } from '../src/lib/types';
-import { bearing, cameraAxes, fieldOfView, fitView, groundDistance, offAxis, project, turn, type V3 } from '../src/lib/fit';
+import { bearing, cameraAxes, fieldOfView, fitView, groundDistance, lens, offAxis, project, turn, type V3 } from '../src/lib/fit';
 import { overlaps, placeLabels } from '../src/lib/labels';
 import { freeFrames, rideSpan, rideView, stationView, tunnelView, wholeLineView, type Panels, type View } from '../src/lib/views';
 import { namesFit } from '../src/components/RideStrip';
@@ -12,7 +12,7 @@ describe('camera framing', () => {
   it('keeps every point inside the frame and touches it', () => {
     for (const [w, h] of [[1440, 670], [390, 400], [800, 500]]) {
       for (const [hd, pt] of [[0, -90], [-8, -42], [63, -20]]) {
-        const [fx, fy] = fieldOfView(Math.PI / 3, w, h);
+        const [fx, fy] = fieldOfView(lens(w, h), w, h);
         const cam = fitView(pts, hd, pt, fx, fy, frame);
         const p = pts.map((q) => project(q, cam, hd, pt, fx, fy)!);
         for (const [x, y] of p) {
@@ -32,6 +32,15 @@ describe('camera framing', () => {
     expect(bearing(101.6, 3.1, 101.7, 3.1)).toBeCloseTo(90);
     expect(groundDistance(101.6, 3.1, 101.6, 3.2)).toBeCloseTo(11132, -1);
     expect(turn(350, 10)).toBeCloseTo(20); expect(turn(10, 350)).toBeCloseTo(-20);
+  });
+  it('uses a longer lens on narrow maps', () => {
+    const deg = (w: number, h: number) => fieldOfView(lens(w, h), w, h).map((a) => (a * 180) / Math.PI);
+    expect(deg(1440, 670)[0]).toBeCloseTo(60); // a wide map: 60 degrees across
+    expect(deg(800, 474)[0]).toBeCloseTo(60);
+    for (const [w, h] of [[390, 446], [844, 830], [500, 390]]) {
+      const [across, up] = deg(w, h);
+      expect(up).toBeCloseTo(42); expect(across).toBeLessThan(60);
+    }
   });
 });
 
@@ -59,6 +68,27 @@ describe('station flags', () => {
     expect(placeLabels([item('a', 300, 200)], area, [], 5, new Map(), ride)[0].slot).not.toBe(0);
     expect(placeLabels([item('a', 300, 200)], area, [], 5)[0].slot).toBe(0);
   });
+  it('never lets one line cross another or run through a name', () => {
+    // two ends of a short ride, close together, as on the whole-line view of a phone
+    const ends = [{ ...item('to', 160, 243, 301), must: true }, { ...item('from', 193, 231, 302), must: true }];
+    const [from, to] = placeLabels(ends, { x: 0, y: 0, w: 390, h: 400 }, [], 5);
+    expect(Math.sign(from.ax - to.ax) * Math.sign(193 - 160)).toBeGreaterThanOrEqual(0);
+
+    const cross = (a: number[], b: number[]) => {
+      const side = (l: number[], x: number, y: number) => Math.sign((l[2] - l[0]) * (y - l[1]) - (l[3] - l[1]) * (x - l[0]));
+      return side(a, b[0], b[1]) !== side(a, b[2], b[3]) && side(b, a[0], a[1]) !== side(b, a[2], a[3]);
+    };
+    for (let seed = 1; seed < 60; seed++) {
+      const rnd = (k: number) => ((Math.sin(seed * 91.7 + k * 47.3) * 43758.5) % 1 + 1) % 1;
+      const items = Array.from({ length: 12 }, (_, k) => item('s' + k, 120 + rnd(k) * 560, 90 + rnd(k + 50) * 330, k));
+      const out = placeLabels(items, area, [], 12);
+      const lines = out.map((o) => { const d = items.find((i) => i.id === o.id)!; return [d.x, d.y, o.ax, o.ay]; });
+      lines.forEach((a, i) => lines.forEach((b, j) => {
+        if (i < j) expect(cross(a, b)).toBe(false);
+        if (i !== j) expect(overlaps({ x: a[0], y: a[1], w: 0, h: 0 }, { x: out[j].left, y: out[j].top, w: 110, h: 26 })).toBe(false);
+      }));
+    }
+  });
   it('keeps a label where it was while that still fits', () => {
     expect(placeLabels([item('a', 300, 200)], area, [], 5)[0].slot).toBe(0);
     expect(placeLabels([item('a', 300, 200)], area, [], 5, new Map([['a', 4]]))[0].slot).toBe(4);
@@ -73,7 +103,7 @@ describe('map views', () => {
     const lon0 = view.points.reduce((s, p) => s + p.lon, 0) / view.points.length;
     const lat0 = view.points.reduce((s, p) => s + p.lat, 0) / view.points.length;
     const pts = view.points.map((p) => [(p.lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (p.lat - lat0) * 110574, p.h] as V3);
-    const [fx, fy] = fieldOfView(Math.PI / 3, panels.w, panels.h);
+    const [fx, fy] = fieldOfView(lens(panels.w, panels.h), panels.w, panels.h);
     const all = freeFrames(panels, view.sky).map((f) => fitView(pts, view.headingDeg, view.pitchDeg, fx, fy, f));
     const at = all.reduce((a, b) => (Math.hypot(...b) < Math.hypot(...a) ? b : a));
     const px = pts.map((p) => { const q = project(p, at, view.headingDeg, view.pitchDeg, fx, fy)!; return [((q[0] + 1) / 2) * panels.w, ((1 - q[1]) / 2) * panels.h]; });
