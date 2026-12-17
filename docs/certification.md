@@ -10,10 +10,11 @@ The ride from Pasar Seni to Semantan is the reason for using 3D: in eight minute
 
 ## Result
 
-![The city at night with the chosen ride in yellow](screenshots/overview-night.jpg)
-![Riding on the viaduct](screenshots/ride-viaduct.jpg)
+![The city in the morning with the chosen ride in yellow and the line from the side underneath](screenshots/overview-day.jpg)
+![Riding on the viaduct with the skyline behind the train](screenshots/ride-viaduct.jpg)
+![The same ride at night](screenshots/ride-night.jpg)
 ![The tunnel stations seen through the ground](screenshots/underground.jpg)
-![Phone layout](screenshots/phone.jpg)
+![On a phone: choosing a ride, riding by day and at night](screenshots/phone.jpg)
 
 - The whole alignment is placed on Cesium World Terrain: tunnels, cut-and-cover, portal ramps and viaduct.
 - Trains follow the GTFS timetable for any date and time, up to 300× speed.
@@ -49,12 +50,12 @@ The architecture diagram and source layout are in the [README](../README.md#arch
 - **Window patterns swam as the camera moved.** The facade grid is computed in a local frame from a matrix built in double precision on the CPU.
 - **The follow camera took control away.** The camera keeps the user's own offset from the train each frame, so zoom and orbit still work. Dragging the map lets go.
 - **At night the city was flat.** Windows smaller than a pixel averaged into beige blocks. Distant lights now sit on a lattice that coarsens with distance, so far towers are dark with points of light.
-- **Buildings blocked the train.** The building shader dissolves whatever stands in a cone between the camera and the followed train.
+- **Buildings blocked the train.** Dissolving a cone between the camera and the train left houses cut in half. Now each building counts as a post with the position and height from the tile's metadata. If the post stands on a line of sight to the train, the whole building fades out, and it comes back once the train has passed.
 - **Tunnels looked washed out.** The see-through ground blended over them. The tunnel line is now drawn after the rest of the picture.
 
 ## Quality
 
-- Unit tests cover the pipeline, timetable, ride search for every ordered pair of stations, sun position, geometry, the side view, and the camera framing of all 406 rides at three window sizes. CI runs tests and a production build on each pull request.
+- Unit tests cover the pipeline, timetable, ride search for every ordered pair of stations, sun position, geometry, the side view, lines of sight, the placement of names, and the camera framing of all 406 rides at three window sizes. CI runs tests and a production build on each pull request.
 - Errors are handled for missing tokens, failed ion assets, shader failures and a stopped render loop.
 
 ## Limits
