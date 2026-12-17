@@ -29,18 +29,28 @@ export function classifyBuilding(tag: string | undefined | null): number {
 
 export const MAX_ENCODED_HEIGHT = 250;
 export const HASH_MOD = 251;
+/** Green channel: 10 + 32 x type + how far the building has been taken away (0 = all there, 15 = gone). */
+export const TYPE_BASE = 10;
+export const TYPE_STEP = 32;
+export const GONE = 15;
 
 /** Encode (height, type, hash) the way the style expression does: rgb bytes. */
-export function encodeBuilding(height: number | undefined, type: number, elementId: number | undefined): [number, number, number] {
+export function encodeBuilding(height: number | undefined, type: number, elementId: number | undefined, gone = 0): [number, number, number] {
   const h = Math.min(MAX_ENCODED_HEIGHT, Math.max(1, Math.floor(height ?? 6)));
-  return [h, type * 40 + 5, Math.abs(elementId ?? 7) % HASH_MOD];
+  return [h, TYPE_BASE + type * TYPE_STEP + gone, Math.abs(elementId ?? 7) % HASH_MOD];
 }
 
 /** Decode, mirroring the GLSL: returns null for an unstyled (white) feature. */
-export function decodeBuilding(rgb: [number, number, number]): { height: number; type: number; hash: number } | null {
+export function decodeBuilding(rgb: [number, number, number]): { height: number; type: number; hash: number; gone: number } | null {
   const [r, g, b] = rgb;
   if (g > 249) return null;
-  return { height: Math.max(1, r), type: Math.round((g - 5) / 40), hash: b };
+  const type = Math.floor((g - TYPE_BASE) / TYPE_STEP);
+  return { height: Math.max(1, r), type, hash: b, gone: g - TYPE_BASE - type * TYPE_STEP };
+}
+
+/** The green byte of a building with another level of "gone"; an unstyled (white) one stays as it is. */
+export function encodeGone(green: number, gone: number): number {
+  return green > 249 ? green : green - ((green - TYPE_BASE) % TYPE_STEP) + gone;
 }
 
 const prop = (p: string) => "${feature['" + p + "']}";
@@ -48,6 +58,9 @@ const typeExpr = () => TYPE_PATTERNS.reduceRight(
   (acc, [name, re]) => "regExp('^(" + re + ")$').test(" + prop('building') + ') ? ' + BUILDING_TYPES[name] + '.0 : (' + acc + ')',
   '0.0',
 );
+
+/** Canopies (platform roofs, covered walkways, petrol stations) have no walls and no height: plates hanging in the air. */
+const SHOW = prop('building') + " !== 'roof'";
 
 /** Substitute ${name} defines ourselves (Cesium's own define substitution mis-parses these nested ternaries). */
 export function expandDefines(expr: string, defines: Record<string, string>) {
@@ -67,7 +80,7 @@ export function encodedStyleDefines() {
 }
 
 export function encodedStyleJson(alpha: number) {
-  return { color: expandDefines('rgba(${hgt}, ${btype} * 40.0 + 5.0, floor(${bhash}), ' + alpha + ')', encodedStyleDefines()) };
+  return { show: SHOW, color: expandDefines('rgba(${hgt}, ${btype} * ' + TYPE_STEP + '.0 + ' + TYPE_BASE + '.0, floor(${bhash}), ' + alpha + ')', encodedStyleDefines()) };
 }
 
 /** Plain-colour fallback (no custom shader): plausible facade colours by type and a per-building hash. */
@@ -87,5 +100,5 @@ export function fallbackStyleJson(alpha: number) {
         ['${bhash} < 3.0', "color('#f1ece2', " + a + ')'],
         ['true', "color('#e2dccf', " + a + ')'],
   ];
-  return { color: { conditions: rows.map(([c, v]) => [expandDefines(c, defines), v]) } };
+  return { show: SHOW, color: { conditions: rows.map(([c, v]) => [expandDefines(c, defines), v]) } };
 }

@@ -1,6 +1,7 @@
 import * as Cesium from 'cesium';
 import type { LineData } from '../lib/types';
 import { tripsInWindow, type Trip } from '../lib/schedule';
+import { heightAt } from '../lib/section';
 import { BOGIE_HALF_SPACING, CAR_COUNT, CAR_GAP, CAR_PITCH, carCentres, locate } from '../lib/track';
 
 function offsetUpLocal(p: Cesium.Cartesian3, m: number) {
@@ -29,6 +30,14 @@ interface TrainRecord {
   near: boolean;
 }
 
+/** Skylight on the shaded side of a train, and warm light behind its windows at night. */
+const TRAIN_GLSL = /* glsl */ `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  float glass = 1.0 - step(0.15, material.roughness);
+  material.emissive += material.diffuse * mix(0.4, 0.14, u_night) + vec3(1.0, 0.82, 0.55) * glass * u_night * 0.85;
+}
+`;
+
 const scratchA = new Cesium.Cartesian3();
 const scratchB = new Cesium.Cartesian3();
 const scratchM = new Cesium.Matrix3();
@@ -50,6 +59,7 @@ export class TrainManager {
   /** trains closer than this get the 4-car models (set from the graphics preset) */
   nearM = 2000;
   private removeLod: () => void;
+  private look = new Cesium.CustomShader({ uniforms: { u_night: { type: Cesium.UniformType.FLOAT, value: 0 } }, fragmentShaderText: TRAIN_GLSL });
 
   constructor(private viewer: Cesium.Viewer, private line: LineData, private geo: Geometry, modelBase: string) {
     viewer.dataSources.add(this.ds);
@@ -60,6 +70,9 @@ export class TrainManager {
     // visualizer does not even evaluate their positions while model.show is false).
     this.removeLod = viewer.scene.preRender.addEventListener((_s, time) => this.updateLod(time));
   }
+
+  /** 0 by day, 1 at night: switches the cabin lights on. */
+  setNight(night: number) { this.look.setUniform('u_night', night); }
 
   get nearCount() { let n = 0; for (const r of this.trains.values()) if (r.near) n++; return n; }
 
@@ -111,6 +124,14 @@ export class TrainManager {
     return Cesium.Cartesian3.lerp(pos[i], pos[i + 1], u, result);
   }
 
+  /** Rail height above (+) or below (-) the street at a train's centre; undefined outside the trip's time span. */
+  heightOf(tripId: string, time: Cesium.JulianDate): number | undefined {
+    const rec = this.trains.get(tripId);
+    if (!rec) return undefined;
+    const d = this.distanceAt(rec, time);
+    return Number.isFinite(d) ? heightAt(this.line.directions[rec.trip.directionId], d) : undefined;
+  }
+
   /** Position and travel direction of a car (or the whole train with offset 0) at a time. */
   poseAt(tripId: string, time: Cesium.JulianDate, offset = 0): TrainPose | undefined {
     const rec = this.trains.get(tripId);
@@ -149,7 +170,7 @@ export class TrainManager {
       position: new Cesium.CallbackPositionProperty((time, result) => this.poseAt(trip.id, time!)?.position ?? result, false),
       point: {
         pixelSize: hi ? 11 : 7,
-        color: hi ? Cesium.Color.fromCssColorString('#ffd23f') : Cesium.Color.WHITE,
+        color: hi ? Cesium.Color.fromCssColorString('#ffc400') : Cesium.Color.WHITE,
         outlineColor: green,
         outlineWidth: 2,
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(LINE_MAX_DISTANCE * 0.8, Number.POSITIVE_INFINITY),
@@ -173,7 +194,7 @@ export class TrainManager {
         }, false),
         width: hi ? 7 : 5,
         arcType: Cesium.ArcType.NONE,
-        material: new Cesium.PolylineOutlineMaterialProperty({ color: hi ? Cesium.Color.fromCssColorString('#ffd23f') : Cesium.Color.fromCssColorString('#f4f6f5'), outlineColor: green, outlineWidth: 1.5 }),
+        material: new Cesium.PolylineOutlineMaterialProperty({ color: hi ? Cesium.Color.fromCssColorString('#ffc400') : Cesium.Color.fromCssColorString('#f4f6f5'), outlineColor: green, outlineWidth: 1.5 }),
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, LINE_MAX_DISTANCE),
       },
     });
@@ -196,9 +217,8 @@ export class TrainManager {
         model: {
           uri,
           show: new Cesium.CallbackProperty(() => rec.near, false),
-          silhouetteColor: Cesium.Color.fromCssColorString('#ffd23f'),
-          silhouetteSize: hi ? 2.5 : 0,
           shadows: Cesium.ShadowMode.DISABLED,
+          customShader: new Cesium.ConstantProperty(this.look),
         },
       });
     }

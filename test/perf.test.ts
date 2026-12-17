@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoStep, qualitySettings, QUALITIES } from '../src/cesium/environment';
+import { autoStep, qualitySettings, resolutionScale, QUALITIES } from '../src/cesium/environment';
 import { paceFps } from '../src/cesium/renderPacer';
 import { nextNear } from '../src/cesium/trains';
 import { FACADE_GLSL } from '../src/cesium/city';
@@ -17,11 +17,21 @@ describe('performance presets', () => {
     expect(low.animFps).toBeLessThan(bal.animFps);
     expect(bal.animFps).toBeLessThan(high.animFps);
     expect(low.trainNearM).toBeLessThan(high.trainNearM);
+    expect(low.maxPixels).toBeLessThan(bal.maxPixels);
+    expect(bal.maxPixels).toBeLessThan(high.maxPixels);
     expect(low.detailLoadM).toBeLessThan(bal.detailLoadM);
     for (const s of [low, bal, high]) {
       expect(s.detailShowM).toBeLessThan(s.detailLoadM);
-      expect(s.resolutionScale).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('draw sharper on sharp screens, within their pixel budget', () => {
+    expect(resolutionScale(1.6e6, 1440, 670, 1)).toBe(1); // never more than the screen has
+    const mac = resolutionScale(1.6e6, 1440, 670, 2);
+    expect(mac).toBeGreaterThan(1.2);
+    expect(mac * mac * 1440 * 670).toBeLessThan(1.62e6);
+    expect(resolutionScale(1.6e6, 390, 404, 3)).toBe(2);
+    expect(resolutionScale(0.4e6, 2560, 1200, 2)).toBe(0.85);
   });
 
   it('Auto steps one preset at a time from a measured fps', () => {

@@ -3,6 +3,7 @@ import { CityLook } from './city';
 import { Environment, QUALITY_CHOICES, QUALITIES, type Quality, type QualityChoice } from './environment';
 import { RenderPacer } from './renderPacer';
 import { PerfMonitor } from './perfMonitor';
+import { lens } from '../lib/fit';
 
 export interface ViewerSetup {
   viewer: Cesium.Viewer;
@@ -18,7 +19,8 @@ export interface ViewerSetup {
 }
 
 const QUALITY_KEY = 'pt.quality2';
-const AUTO_KEY = 'pt.autoQuality';
+/** New name whenever the presets change, so that Auto measures again. */
+const AUTO_KEY = 'pt.autoQuality2';
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
@@ -100,14 +102,13 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     }
     if (scene.terrainProvider instanceof Cesium.CesiumTerrainProvider) {
       try {
-        buildings = await Cesium.createOsmBuildingsAsync();
-        // Fewer, coarser tiles towards the horizon and outside the screen centre; SSE itself is per preset.
+        // Without the black edge lines the blocks read as buildings, and tiles load with less work.
+        buildings = await Cesium.createOsmBuildingsAsync({ showOutline: false });
+        // How much detail is loaded, and whether it thins out towards the horizon, is set per graphics preset.
         Object.assign(buildings, {
-          maximumScreenSpaceError: 18,
-          dynamicScreenSpaceError: true,
+          maximumScreenSpaceError: 11,
           dynamicScreenSpaceErrorDensity: 2.0e-4,
           dynamicScreenSpaceErrorFactor: 24,
-          foveatedScreenSpaceError: true,
           foveatedConeSize: 0.2,
           cullRequestsWhileMoving: true,
           cullRequestsWhileMovingMultiplier: 60,
@@ -160,6 +161,12 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     window.clearInterval(watchdog);
     setup.onRenderError?.('Rendering stopped after repeated errors. Reload the page or pick a lower Graphics preset.');
   }, 1000);
+  // The lens follows the shape of the map, see lens().
+  scene.preRender.addEventListener(() => {
+    const fov = lens(scene.canvas.clientWidth || 1, scene.canvas.clientHeight || 1);
+    const frustum = viewer.camera.frustum as Cesium.PerspectiveFrustum;
+    if (Math.abs((frustum.fov ?? 0) - fov) > 1e-4) frustum.fov = fov;
+  });
   // From far away terrain tiles are coarser than the viaduct is high and swallow parts of the line and its stations,
   // so only depth-test against terrain when the camera is low enough for hills to matter.
   scene.preRender.addEventListener(() => { scene.globe.depthTestAgainstTerrain = viewer.camera.positionCartographic.height < 15000; });
@@ -172,33 +179,19 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
   return setup;
 }
 
-/** Make the ground (and buildings) see-through so tunnels and underground stations are visible. */
-export function setUnderground(setup: ViewerSetup, on: boolean) {
+/**
+ * Make the ground see-through so tunnels and underground stations are visible. Buildings can go translucent with it
+ * (looking down on the whole tunnel) or stay solid (riding along: city.setClearView keeps them out of the way).
+ */
+export function setSeeThrough(setup: ViewerSetup, ground: boolean, buildings = ground) {
   const { scene } = setup.viewer;
   const t = scene.globe.translucency;
-  t.enabled = on;
-  t.frontFaceAlphaByDistance = new Cesium.NearFarScalar(300, 0.25, 20000, 0.85);
+  t.enabled = ground;
+  t.frontFaceAlphaByDistance = new Cesium.NearFarScalar(300, 0.25, 20000, 0.6);
   t.backFaceAlpha = 0.3;
-  scene.screenSpaceCameraController.enableCollisionDetection = !on;
-  if (setup.city) setup.city.apply({ underground: on });
-  else if (setup.buildings) setup.buildings.style = new Cesium.Cesium3DTileStyle({ color: on ? "color('white', 0.35)" : "color('white', 1.0)" });
+  scene.screenSpaceCameraController.enableCollisionDetection = !ground;
+  setup.env.seeThrough = ground;
+  if (setup.city) setup.city.apply({ underground: buildings });
+  else if (setup.buildings) setup.buildings.style = new Cesium.Cesium3DTileStyle({ color: buildings ? "color('white', 0.2)" : "color('white', 1.0)" });
   scene.requestRender();
 }
-
-export const OVERVIEW = {
-  destination: Cesium.Cartesian3.fromDegrees(101.712, 2.80, 31000),
-  orientation: { heading: Cesium.Math.toRadians(-8), pitch: Cesium.Math.toRadians(-42), roll: 0 },
-};
-
-/** Overview for tall, narrow windows (phones): straight above and higher, so the whole line fits across the screen. */
-export const OVERVIEW_PORTRAIT = {
-  destination: Cesium.Cartesian3.fromDegrees(101.682, 3.04, 88000),
-  orientation: { heading: 0, pitch: Cesium.Math.toRadians(-89), roll: 0 },
-};
-export const overviewFor = (w: number, h: number) => (w / h < 0.8 ? OVERVIEW_PORTRAIT : OVERVIEW);
-
-/** Pasar Seni, Merdeka and the tunnels between them, seen through the ground from the south. */
-export const UNDERGROUND_VIEW = {
-  destination: Cesium.Cartesian3.fromDegrees(101.7025, 3.1312, 1050),
-  orientation: { heading: Cesium.Math.toRadians(-12), pitch: Cesium.Math.toRadians(-42), roll: 0 },
-};
