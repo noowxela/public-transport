@@ -34,7 +34,7 @@ interface Site {
   /** the ellipsoid at the building, in the local frame (it curves away with distance) */
   z: Float32Array;
   height: Float32Array;
-  /** about half the width; 0 until first needed */
+  /** about half the width; 0 until first needed, far below 0 for what the style hides */
   half: Float32Array;
   lonLat: Float64Array;
   ground: Float32Array;
@@ -154,6 +154,7 @@ export class ClearView {
       s.x[i] = p.x; s.y[i] = p.y; s.z[i] = p.z;
       s.height[i] = Number(f.getProperty('cesium#estimatedHeight')) || 6;
       s.lonLat[2 * i] = Cesium.Math.toRadians(lon); s.lonLat[2 * i + 1] = Cesium.Math.toRadians(lat);
+      if (!f.show) s.half[i] = -1e6;
     }
     return s;
   }

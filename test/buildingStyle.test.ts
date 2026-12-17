@@ -5,10 +5,12 @@ import { qualitySettings } from '../src/cesium/environment';
 import { FACADE_GLSL } from '../src/cesium/city';
 import * as Cesium from 'cesium';
 
+const feature = (props: Record<string, unknown>) =>
+  ({ getProperty: (n: string) => props[n], getPropertyInherited: (n: string) => props[n], hasProperty: (n: string) => n in props }) as unknown as Cesium.Cesium3DTileFeature;
+
 function evalColor(json: object, props: Record<string, unknown>) {
   const style = new Cesium.Cesium3DTileStyle(json);
-  const feature = { getProperty: (n: string) => props[n], getPropertyInherited: (n: string) => props[n], hasProperty: (n: string) => n in props };
-  const c = (style.color as Cesium.StyleExpression).evaluateColor(feature as unknown as Cesium.Cesium3DTileFeature, new Cesium.Color());
+  const c = (style.color as Cesium.StyleExpression).evaluateColor(feature(props), new Cesium.Color());
   return [c.red, c.green, c.blue, c.alpha].map((x, i) => (i < 3 ? Math.round(x * 255) : x));
 }
 
@@ -83,6 +85,15 @@ describe('building style encoding', () => {
     }
     const fb = evalColor(fallbackStyleJson(1), { building: 'house', elementId: 3 });
     expect(fb.slice(0, 3)).not.toEqual([255, 255, 255]);
+  });
+
+  it('leaves out canopies, which would hang in the air as plates', () => {
+    for (const json of [encodedStyleJson(1), fallbackStyleJson(1)]) {
+      const shown = (props: Record<string, unknown>) => (new Cesium.Cesium3DTileStyle(json).show as Cesium.StyleExpression).evaluate(feature(props));
+      expect(shown({ building: 'roof' })).toBe(false);
+      expect(shown({ building: 'yes' })).toBe(true);
+      expect(shown({})).toBe(true);
+    }
   });
 
   it('has sane quality presets', () => {

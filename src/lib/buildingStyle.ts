@@ -59,6 +59,9 @@ const typeExpr = () => TYPE_PATTERNS.reduceRight(
   '0.0',
 );
 
+/** Canopies (platform roofs, covered walkways, petrol stations) have no walls and no height: plates hanging in the air. */
+const SHOW = prop('building') + " !== 'roof'";
+
 /** Substitute ${name} defines ourselves (Cesium's own define substitution mis-parses these nested ternaries). */
 export function expandDefines(expr: string, defines: Record<string, string>) {
   let out = expr;
@@ -77,7 +80,7 @@ export function encodedStyleDefines() {
 }
 
 export function encodedStyleJson(alpha: number) {
-  return { color: expandDefines('rgba(${hgt}, ${btype} * ' + TYPE_STEP + '.0 + ' + TYPE_BASE + '.0, floor(${bhash}), ' + alpha + ')', encodedStyleDefines()) };
+  return { show: SHOW, color: expandDefines('rgba(${hgt}, ${btype} * ' + TYPE_STEP + '.0 + ' + TYPE_BASE + '.0, floor(${bhash}), ' + alpha + ')', encodedStyleDefines()) };
 }
 
 /** Plain-colour fallback (no custom shader): plausible facade colours by type and a per-building hash. */
@@ -97,5 +100,5 @@ export function fallbackStyleJson(alpha: number) {
         ['${bhash} < 3.0', "color('#f1ece2', " + a + ')'],
         ['true', "color('#e2dccf', " + a + ')'],
   ];
-  return { color: { conditions: rows.map(([c, v]) => [expandDefines(c, defines), v]) } };
+  return { show: SHOW, color: { conditions: rows.map(([c, v]) => [expandDefines(c, defines), v]) } };
 }
