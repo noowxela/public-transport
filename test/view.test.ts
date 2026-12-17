@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { bearing, cameraAxes, fieldOfView, fitView, groundDistance, project, turn, type V3 } from '../src/lib/fit';
+import { readFileSync } from 'node:fs';
+import type { LineData } from '../src/lib/types';
+import { bearing, cameraAxes, fieldOfView, fitView, groundDistance, offAxis, project, turn, type V3 } from '../src/lib/fit';
 import { overlaps, placeLabels } from '../src/lib/labels';
+import { freeFrames, rideSpan, rideView, stationView, tunnelView, wholeLineView, type Panels, type View } from '../src/lib/views';
+import { namesFit } from '../src/components/RideStrip';
 
 describe('camera framing', () => {
   const pts: V3[] = [[-11000, 9000, 60], [0, 0, 40], [4000, -2000, 30], [10500, -16000, 50], [-3000, 1500, 60]];
@@ -50,9 +54,103 @@ describe('station flags', () => {
     const out = placeLabels([item('a', 300, 200, 1), item('b', 305, 205, 9), item('c', 600, 300, 5)], area, [], 2);
     expect(out.map((o) => o.id)).toEqual(['b', 'c']);
   });
+  it('keeps off the chosen ride where there is a choice', () => {
+    const ride = Array.from({ length: 20 }, (_, k) => ({ x: 300, y: 200 - k * 8 })); // straight up from the dot
+    expect(placeLabels([item('a', 300, 200)], area, [], 5, new Map(), ride)[0].slot).not.toBe(0);
+    expect(placeLabels([item('a', 300, 200)], area, [], 5)[0].slot).toBe(0);
+  });
   it('keeps a label where it was while that still fits', () => {
     expect(placeLabels([item('a', 300, 200)], area, [], 5)[0].slot).toBe(0);
     expect(placeLabels([item('a', 300, 200)], area, [], 5, new Map([['a', 4]]))[0].slot).toBe(4);
     expect(placeLabels([item('a', 60, 200)], area, [], 5, new Map([['a', 4]]))[0].slot).not.toBe(4);
+  });
+});
+
+describe('map views', () => {
+  const line = JSON.parse(readFileSync('public/data/lines/kajang/line.json', 'utf8')) as LineData;
+  /** Same maths as src/cesium/views.ts, on a flat earth. */
+  const camera = (view: View, panels: Panels) => {
+    const lon0 = view.points.reduce((s, p) => s + p.lon, 0) / view.points.length;
+    const lat0 = view.points.reduce((s, p) => s + p.lat, 0) / view.points.length;
+    const pts = view.points.map((p) => [(p.lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (p.lat - lat0) * 110574, p.h] as V3);
+    const [fx, fy] = fieldOfView(Math.PI / 3, panels.w, panels.h);
+    const all = freeFrames(panels, view.sky).map((f) => fitView(pts, view.headingDeg, view.pitchDeg, fx, fy, f));
+    const at = all.reduce((a, b) => (Math.hypot(...b) < Math.hypot(...a) ? b : a));
+    const px = pts.map((p) => { const q = project(p, at, view.headingDeg, view.pitchDeg, fx, fy)!; return [((q[0] + 1) / 2) * panels.w, ((1 - q[1]) / 2) * panels.h]; });
+    return { at, px };
+  };
+  const desktop: Panels = { w: 1440, h: 670, sign: { x: 28, y: 28, w: 291, h: 67 }, clock: { x: 1112, y: 28, w: 300, h: 202 }, foot: 60 };
+  const pane: Panels = { w: 800, h: 514, sign: { x: 16, y: 16, w: 291, h: 67 }, clock: { x: 484, y: 16, w: 300, h: 202 }, foot: 60 };
+  const phone: Panels = { w: 390, h: 404, sign: { x: 12, y: 12, w: 163, h: 44 }, clock: { x: 294, y: 12, w: 84, h: 44 }, foot: 24 };
+  const onPanel = (p: Panels, [x, y]: number[]) => [p.sign!, p.clock!].some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
+
+  it('shows a short ride with its neighbours', () => {
+    expect(rideSpan(29, 9, 11)).toEqual([8, 13]);
+    expect(rideSpan(29, 0, 1)).toEqual([0, 5]);
+    expect(rideSpan(29, 28, 27)).toEqual([23, 28]);
+    expect(rideSpan(29, 2, 20)).toEqual([2, 20]);
+  });
+
+  it('frames every ride on every screen without hiding its ends behind a panel', () => {
+    for (const panels of [desktop, pane, phone]) {
+      for (let i = 0; i < line.stations.length; i++) {
+        for (let j = i + 1; j < line.stations.length; j++) {
+          const { at, px } = camera(rideView(line, line.stations[i].id, line.stations[j].id, panels.w / panels.h < 1.15), panels);
+          expect(at[2]).toBeGreaterThan(150);
+          expect(at[2]).toBeLessThan(45000);
+          for (const p of px) {
+            expect(p[0]).toBeGreaterThan(0); expect(p[0]).toBeLessThan(panels.w);
+            expect(p[1]).toBeGreaterThan(0); expect(p[1]).toBeLessThan(panels.h);
+            expect(onPanel(panels, p)).toBe(false);
+          }
+          // the line runs left to right, like the strip under the map
+          expect(px[0][0]).toBeLessThan(px[px.length - 1][0]);
+        }
+      }
+    }
+  });
+
+  it('opens the default commute low over the city, facing the skyline', () => {
+    const view = rideView(line, 'KG16', 'KG14');
+    const { at } = camera(view, desktop);
+    expect(view.headingDeg).toBeGreaterThan(45); expect(view.headingDeg).toBeLessThan(80);
+    expect(at[2]).toBeLessThan(1400);
+  });
+
+  it('fits the whole line, the tunnel and a single station', () => {
+    for (const panels of [desktop, pane, phone]) {
+      for (const view of [wholeLineView(line), tunnelView(line), stationView(line, 'KG18A'), stationView(line, 'KG35')]) {
+        const { px } = camera(view, panels);
+        for (const p of px) { expect(p[0]).toBeGreaterThan(0); expect(p[0]).toBeLessThan(panels.w); expect(onPanel(panels, p)).toBe(false); }
+        expect(px[0][0]).toBeLessThan(px[px.length - 1][0]);
+      }
+    }
+  });
+});
+
+describe('riding camera', () => {
+  it('keeps the view off the axis of the track', () => {
+    expect(offAxis(90, 0, 30, 0)).toEqual({ headingDeg: 90, side: -1 });
+    expect(offAxis(10, 0, 30, 0).headingDeg).toBeCloseTo(30);
+    expect(offAxis(-10, 0, 30, 0).headingDeg).toBeCloseTo(-30);
+    expect(offAxis(185, 0, 30, 0).headingDeg).toBeCloseTo(210); // looking back along the track
+    for (let h = 0; h < 360; h += 7) for (let a = 0; a < 360; a += 11) {
+      const r = offAxis(h, a, 30, 0);
+      const d = Math.abs(((((r.headingDeg - a + 90) % 180) + 180) % 180) - 90);
+      expect(d).toBeGreaterThan(29.9);
+      expect(Math.abs(turn(h, r.headingDeg))).toBeLessThanOrEqual(30.1);
+    }
+  });
+  it('changes side only once the view is clearly across', () => {
+    expect(offAxis(-10, 0, 30, 1).headingDeg).toBeCloseTo(30);
+    expect(offAxis(-20, 0, 30, 1).headingDeg).toBeCloseTo(-30);
+  });
+});
+
+describe('names in the strip of a ride', () => {
+  const st = (x: number, name: string, under = false) => ({ x, name, under });
+  it('stand side by side only when there is room', () => {
+    expect(namesFit([st(70, 'Semantan'), st(600, 'Muzium Negara', true), st(900, 'Pasar Seni', true)], 8.8, 1072)).toBe(true);
+    expect(namesFit([st(42, 'Semantan'), st(217, 'Muzium Negara', true), st(305, 'Pasar Seni', true)], 8.2, 390)).toBe(false);
   });
 });

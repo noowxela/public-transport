@@ -196,5 +196,12 @@ export function waitLabel(fromMs: number, untilMs: number): string {
 export function shortDate(dateIso: string): string {
   const [y, m, d] = dateIso.split('-').map(Number);
   const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekdayIndex(dateIso)];
-  return day + ' ' + d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + (y === new Date().getFullYear() ? '' : ' ' + y);
+  return day + ' ' + d + ' ' + MONTHS[m - 1] + (y === new Date().getFullYear() ? '' : ' ' + y);
 }
+
+/** "31 Dec 2026" for an ISO date. */
+export function fullDate(dateIso: string): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  return d + ' ' + MONTHS[m - 1] + ' ' + y;
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

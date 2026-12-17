@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Cesium from 'cesium';
 import type { LineData } from './lib/types';
-import { formatMyt, mytDate, serviceDayStart, servicesOn, tripsInWindow, MYT_OFFSET_MS } from './lib/schedule';
+import { formatMyt, fullDate, mytDate, serviceDayStart, servicesOn, tripsInWindow, MYT_OFFSET_MS } from './lib/schedule';
 import { nightFactor, solarPosition } from './lib/sun';
 import { rideView, stationView, tunnelView, wholeLineView, SKYLINE, type Panels, type View } from './lib/views';
 import { changeCommute, loadCommute, resolveCommute, saveCommute, type CommutePair } from './lib/commutePref';
@@ -27,8 +27,8 @@ import { CloseIcon } from './components/icons';
 
 type Selection = { type: 'station'; id: string } | { type: 'train'; tripId: string } | null;
 
-/** One column: map on top, panel below. Must match the media query in styles.css. */
-const PHONE = '(max-width: 759px)';
+/** Small maps get a folded clock and one options button. Must match the media queries in styles.css. */
+const PHONE = '(max-width: 759px), (max-height: 520px)';
 const params = new URLSearchParams(location.search);
 
 /** Parse ?t=YYYY-MM-DDTHH:MM as Malaysia time. */
@@ -68,7 +68,7 @@ export default function App() {
   const [hasIon, setHasIon] = useState(false);
   const [clockMs, setClockMs] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(Number(params.get('speed')) || 10);
+  const [speed, setSpeed] = useState(Number(params.get('speed')) || 1);
   const [view, setViewState] = useState<ViewName | null>('ride');
   /** "See through the ground" switched on by the user or by the tunnel view */
   const [seeThrough, setSeeThroughState] = useState(false);
@@ -362,7 +362,7 @@ export default function App() {
 
   const expired = useMemo(() => !!line && clockMs > 0 && servicesOn(line, mytDate(clockMs)).expired, [line, clockMs]);
   useEffect(() => {
-    if (line && expired) addNotice('This timetable ended on ' + line.service.feedEnd + '. Later dates show the usual weekday and weekend pattern.');
+    if (line && expired) addNotice('This timetable ended on ' + fullDate(line.service.feedEnd) + '. Later dates show the usual weekday and weekend pattern.');
   }, [line, expired, addNotice]);
 
   const minute = Math.floor(clockMs / 60000) * 60000;

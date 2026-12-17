@@ -41,11 +41,12 @@ export function rideSpan(count: number, i: number, j: number, min = MIN_STATIONS
   return [lo, hi];
 }
 
-export function lookAlong(a: { lon: number; lat: number }, b: { lon: number; lat: number }, portrait = false): { headingDeg: number; pitchDeg: number } {
+/** Look across the track from a to b, turned towards the skyline by at most `swing` degrees. */
+export function lookAlong(a: { lon: number; lat: number }, b: { lon: number; lat: number }, portrait = false, swing = 65): { headingDeg: number; pitchDeg: number } {
   const across = bearing(a.lon, a.lat, b.lon, b.lat) - 90;
   const mid = { lon: (a.lon + b.lon) / 2, lat: (a.lat + b.lat) / 2 };
   const near = groundDistance(mid.lon, mid.lat, SKYLINE.lon, SKYLINE.lat) < 1200;
-  const t = near ? 45 : clamp(turn(across, bearing(mid.lon, mid.lat, SKYLINE.lon, SKYLINE.lat)), -65, 65);
+  const t = near ? Math.min(45, swing) : clamp(turn(across, bearing(mid.lon, mid.lat, SKYLINE.lon, SKYLINE.lat)), -swing, swing);
   // low over a short city ride, higher for a long one so that hills and haze do not swallow the far end
   const km = groundDistance(a.lon, a.lat, b.lon, b.lat) / 1000;
   const long = clamp(Math.log(Math.max(km, 1) / 5.5) / Math.log(46 / 5.5), 0, 1);
@@ -67,7 +68,7 @@ export function stationView(line: LineData, id: string, portrait = false): View 
   const i = Math.max(0, line.stations.findIndex((s) => s.id === id));
   const s = line.stations[i];
   const a = line.stations[Math.max(0, i - 1)]; const b = line.stations[Math.min(line.stations.length - 1, i + 1)];
-  const { headingDeg } = lookAlong(a, b, portrait);
+  const { headingDeg } = lookAlong(a, b, portrait, 35);
   const along = (bearing(a.lon, a.lat, b.lon, b.lat) * Math.PI) / 180;
   const at = (m: number): Spot => ({ lon: s.lon + (Math.sin(along) * m) / (111320 * Math.cos((s.lat * Math.PI) / 180)), lat: s.lat + (Math.cos(along) * m) / 110570, h: GROUND + s.height });
   return { points: [at(-260), at(0), at(260)], headingDeg, pitchDeg: -22, sky: 0.45 };

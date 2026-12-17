@@ -1,5 +1,6 @@
 import { useState, type Ref } from 'react';
 import type { LineData } from '../lib/types';
+import { fullDate } from '../lib/schedule';
 import { CloseIcon } from './icons';
 
 const Out = ({ href, children }: { href: string; children: string }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>;
@@ -19,7 +20,7 @@ export function Credits({ line, hasIon, cesium }: { line: LineData | null; hasIo
           <p>Train positions come from the timetable, not from live data. Depths and heights are approximate. This site is not connected to Prasarana, MRT Corp or Rapid KL.</p>
           <dl>
             <dt>Timetable and route</dt>
-            <dd>GTFS Static, Prasarana Malaysia Berhad via <Out href="https://data.gov.my/data-catalogue/gtfs_static_prasarana">data.gov.my</Out>, <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>{line ? ', valid until ' + line.service.feedEnd : ''}. Changed: frequencies expanded into trips, timings smoothed.</dd>
+            <dd>GTFS Static, Prasarana Malaysia Berhad via <Out href="https://data.gov.my/data-catalogue/gtfs_static_prasarana">data.gov.my</Out>, <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>{line ? ', valid until ' + fullDate(line.service.feedEnd) : ''}. Changed: frequencies expanded into trips, timings smoothed.</dd>
             <dt>Tunnel and viaduct sections</dt>
             <dd>© <Out href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</Out>, <Out href="https://opendatacommons.org/licenses/odbl/">ODbL</Out>, relations 5690837 and 8000325.</dd>
             <dt>Map</dt>

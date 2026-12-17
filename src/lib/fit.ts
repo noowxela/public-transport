@@ -72,3 +72,13 @@ export function groundDistance(lon1: number, lat1: number, lon2: number, lat2: n
 export function turn(a: number, b: number): number {
   return ((((b - a) % 360) + 540) % 360) - 180;
 }
+
+/**
+ * Keep a view from looking straight along a track: if it is within `min` degrees of the track's axis, turn it out to
+ * `min` on the side it is on. `side` (-1 or 1) is the side used last; it only flips once the view is clearly across.
+ */
+export function offAxis(headingDeg: number, axisDeg: number, min: number, side: number): { headingDeg: number; side: number } {
+  const d = ((((headingDeg - axisDeg + 90) % 180) + 180) % 180) - 90; // angle to the axis, -90..90
+  const now = Math.abs(d) < min / 2 && side ? side : d < 0 ? -1 : 1;
+  return Math.abs(d) >= min && Math.sign(d) === now ? { headingDeg, side: now } : { headingDeg: headingDeg - d + now * min, side: now };
+}

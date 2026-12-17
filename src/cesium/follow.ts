@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { bearing, turn } from '../lib/fit';
+import { bearing, offAxis, turn } from '../lib/fit';
 import { SKYLINE } from '../lib/views';
 import type { TrainManager } from './trains';
 
@@ -12,6 +12,8 @@ const SHOT = {
 const FLIGHT_S = 1.9;
 /** The view turns towards the skyline at most this fast (degrees per second at 1x). */
 const TURN_RATE = 14;
+/** Smallest angle between the view and the track, so that the train shows its side and not just its nose. */
+const SIDE_ON = 32;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ease = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
@@ -34,6 +36,7 @@ export class CameraFollow {
   onTrain: ((position: Cesium.Cartesian3 | null, under: boolean) => void) | null = null;
 
   private heading = NaN;
+  private side = 0;
   private shot = { ...SHOT.open };
   private fresh = false;
   private flight: { start: number; position: Cesium.Cartesian3; direction: Cesium.Cartesian3; up: Cesium.Cartesian3; offset: Cesium.Cartesian3 } | null = null;
@@ -59,6 +62,7 @@ export class CameraFollow {
     if (this.active) camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
     this.tripId = tripId;
     this.heading = NaN;
+    this.side = 0;
     this.fresh = true;
     this.last = performance.now();
     camera.cancelFlight();
@@ -110,7 +114,11 @@ export class CameraFollow {
     this.setUnder(this.under ? h < 1 : h < -1);
 
     const c = Cesium.Cartographic.fromCartesian(pose.position);
-    const towards = bearing(Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude), SKYLINE.lon, SKYLINE.lat);
+    const enu = Cesium.Matrix4.inverseTransformation(Cesium.Transforms.eastNorthUpToFixedFrame(pose.position), new Cesium.Matrix4());
+    const ahead = Cesium.Matrix4.multiplyByPointAsVector(enu, pose.forward, new Cesium.Cartesian3());
+    const skyline = bearing(Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude), SKYLINE.lon, SKYLINE.lat);
+    const { headingDeg: towards, side } = offAxis(skyline, Cesium.Math.toDegrees(Math.atan2(ahead.x, ahead.y)), SIDE_ON, this.side);
+    this.side = side;
     const pace = Math.sqrt(Math.max(1, clock.multiplier));
     if (Number.isNaN(this.heading)) this.heading = towards;
     else if (!this.under) { // in a tunnel there is no skyline to turn to, and near the centre it would swing around

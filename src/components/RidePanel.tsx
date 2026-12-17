@@ -101,11 +101,10 @@ export function StationCard({ line, station, clockMs, disabled, onClose, onUse, 
   const minute = Math.floor(clockMs / 60000) * 60000;
   const list = useMemo(() => nextDepartures(line, station.id, minute, 4), [line, station.id, minute]);
   const rows = Object.values(line.directions).map((d) => ({ d, to: line.stations.find((s) => s.id === d.stops[d.stops.length - 1].stopId)?.name, times: list.filter((x) => x.directionId === d.directionId && x.ms >= clockMs).slice(0, 3) })).filter((r) => r.times.length);
-  const kind = station.kind === 'underground' ? 'in tunnel' : 'on the viaduct';
   return (
     <section className="panel card" aria-label={station.name}>
       <header><h2 className={station.name.length > 18 ? 'small' : undefined}>{station.name}</h2><button className="icon" aria-label="Close" onClick={onClose}><CloseIcon /></button></header>
-      <p>{station.id}, {kind}, about {levelText(station.height)}{station.gtfs.accessible ? ', step-free' : ''}</p>
+      <p>{station.id}, about {levelText(station.height)}{station.gtfs.accessible ? ', step-free' : ''}</p>
       {rows.length ? (
         <table><tbody>{rows.map(({ d, to, times }) => <tr key={d.directionId}><th scope="row">To {to}</th>{times.map((t) => <td key={t.ms}>{formatMyt(t.ms)}</td>)}</tr>)}</tbody></table>
       ) : <p>No more trains today.</p>}
