@@ -177,7 +177,11 @@ export default function App() {
         };
         setup.env.listeners.push(applyPreset);
         applyPreset(setup.env.settings);
-        viewer.scene.preRender.addEventListener(() => { route.setNight(setup.env.night > 0.5); trains.setNight(setup.env.night); });
+        viewer.scene.preRender.addEventListener(() => {
+          route.setNight(setup.env.night > 0.5);
+          route.setCameraHeight(viewer.camera.positionCartographic.height);
+          trains.setNight(setup.env.night);
+        });
 
         const stops = data.directions['0'].stops;
         const flags = new MapFlags(viewer, flagHost.current!, data.stations.map((s) => ({ id: s.id, name: s.name, position: geo.centre[stops.find((q) => q.stopId === s.id)!.i] })));

@@ -15,6 +15,7 @@ uniform vec4 core;
 uniform vec4 casing;
 uniform vec4 shape; // core width (px), full width (px), dash length (px, 0 = solid), distance below which it ends (m)
 uniform float opacity;
+uniform float reach; // fades out towards this distance (m)
 in float v_width;
 in float v_polylineAngle;
 float pt_inside(float fromCentre, float width) {
@@ -29,7 +30,8 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
     inCore *= step(fract(along), 0.62);
   }
   vec4 color = mix(casing, core, inCore);
-  color.a *= pt_inside(fromCentre, shape.y) * smoothstep(shape.w * 0.92, shape.w, 1.0 / gl_FragCoord.w) * opacity;
+  float away = 1.0 / gl_FragCoord.w;
+  color.a *= pt_inside(fromCentre, shape.y) * smoothstep(shape.w * 0.92, shape.w, away) * (1.0 - smoothstep(reach * 0.75, reach, away)) * opacity;
   if (color.a < 0.01) discard;
   material.diffuse = color.rgb;
   material.alpha = color.a;
@@ -71,6 +73,7 @@ const STYLES: Record<'day' | 'night', Record<'line' | 'ride' | 'lineTunnel' | 'r
 };
 /** Geometry width: the widest style; narrower ones leave the rest of the ribbon empty. */
 const RIBBON = 13;
+const FAR = 1e7;
 /** How much of the line shows where a building stands in front of it. */
 const BEHIND = 0.42;
 
@@ -128,6 +131,15 @@ export class RouteLayer {
     this.materials.forEach((m) => this.paint(m));
   }
 
+  /**
+   * From street height only the nearest tunnels show: further off they would hang over the hills as dashes in the sky.
+   * Called every frame with the camera's height above the ellipsoid.
+   */
+  setCameraHeight(metres: number) {
+    const reach = Math.max(1500, (metres - 60) * 12);
+    for (const m of this.materials) if (m.part.endsWith('Tunnel')) m.material.uniforms.reach = reach;
+  }
+
   private paint({ part, behind, material }: { part: Part; behind: boolean; material: Cesium.Material }) {
     const s = STYLES[this.night ? 'night' : 'day'][part];
     Object.assign(material.uniforms, {
@@ -141,7 +153,7 @@ export class RouteLayer {
   private material(part: Part, behind: boolean) {
     const material = new Cesium.Material({
       translucent: behind || part.endsWith('Tunnel'),
-      fabric: { uniforms: { core: Cesium.Color.WHITE, casing: Cesium.Color.WHITE, shape: new Cesium.Cartesian4(), opacity: 1 }, source: SOURCE },
+      fabric: { uniforms: { core: Cesium.Color.WHITE, casing: Cesium.Color.WHITE, shape: new Cesium.Cartesian4(), opacity: 1, reach: FAR }, source: SOURCE },
     });
     const entry = { part, behind, material };
     this.materials.push(entry);

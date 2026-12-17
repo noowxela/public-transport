@@ -63,6 +63,7 @@ const MOON = new Cesium.Color(0.55, 0.65, 0.95);
 const NIGHT_SKY = Cesium.Color.fromCssColorString('#0c1d2b');
 const NIGHT_VEIL = Cesium.Color.fromCssColorString('#0d2430');
 const VEIL_ALPHA = 0.55;
+const AO_INTENSITY = 1.4;
 /** What lies behind a see-through ground by day (it would be black space with stars). */
 const EARTH = Cesium.Color.fromCssColorString('#46524c');
 
@@ -96,10 +97,9 @@ export class Environment {
     scene.fog.enabled = true;
     scene.fog.minimumBrightness = 0.12;
     const sm = viewer.shadowMap;
-    sm.darkness = 0.45;
     sm.fadingEnabled = true;
     this.veil = Cesium.Material.fromType('Color', { color: NIGHT_VEIL.withAlpha(VEIL_ALPHA) });
-    this.remove = scene.preRender.addEventListener(() => this.tick());
+    this.remove = scene.preRender.addEventListener(() => { this.tick(); this.fadeShadows(); });
   }
 
   private toWorld(local: Cesium.Cartesian3) {
@@ -117,7 +117,7 @@ export class Environment {
     const aoOk = s.ao && Cesium.PostProcessStageLibrary.isAmbientOcclusionSupported(this.viewer.scene);
     ao.enabled = aoOk;
     if (aoOk) {
-      ao.uniforms.intensity = 1.4;
+      ao.uniforms.intensity = AO_INTENSITY;
       ao.uniforms.bias = 0.25;
       ao.uniforms.lengthCap = 0.3;
       ao.uniforms.stepSize = 1.6;
@@ -181,6 +181,18 @@ export class Environment {
     const q = qualitySettings(this.quality);
     this.viewer.shadows = q.shadows && night < 0.5;
     if (this.city) this.city.night = night;
+  }
+
+  /**
+   * Shadows and ambient occlusion belong to the street. Over the rooftops they end in a visible ring and turn into
+   * stripes, so they fade out as the camera climbs (only their strength: switching them off would recompile shaders).
+   */
+  private fadeShadows() {
+    const { viewer } = this;
+    if (!viewer.shadows) return;
+    const high = smoothstep(220, 600, viewer.camera.positionCartographic.height);
+    viewer.shadowMap.darkness = 0.5 + 0.5 * high;
+    viewer.scene.postProcessStages.ambientOcclusion.uniforms.intensity = AO_INTENSITY * (1 - high);
   }
 
   destroy() { this.remove(); }
