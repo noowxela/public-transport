@@ -78,7 +78,7 @@ public/data/lines/<line-id>/line.json   generated, committed, served statically
 src/lib/                        pure TS: schedule, side view, camera framing, lines of sight, name placement (tested)
 src/cesium/                     viewer, route and viaduct, city shader, trains, cameras, station flags
 src/components/                 React: ride panel, line strip, time box, map options, credits
-test/                           vitest: pipeline, schedule, geometry, views
+test/                           vitest: pipeline, schedule, ride replay, geometry, views, storage
 ```
 
 ## Run it
@@ -90,6 +90,22 @@ npm run dev                     # http://localhost:5173/public-transport/
 npm test                        # unit tests
 npm run build                   # type-check + production build into dist/
 ```
+
+### Tests
+
+`npm test` runs vitest in Node (no browser, no GPU). Every test reads the committed `line.json`, and dates are taken from the feed itself, so a refreshed timetable does not break them.
+
+| File | Covers |
+| --- | --- |
+| `pipeline.test.mjs`, `refresh.test.mjs` | GTFS parsing, OSM heights, timing, the monthly refresh |
+| `schedule.test.ts` | Service days in MYT, trips, departures, ride planner, remembered ride |
+| `commute.test.ts` | Riding a train: clock, highlight, camera follow, arrival hand-back (Cesium viewer faked) |
+| `section.test.ts`, `view.test.ts` | Line strip, camera framing, name flag placement |
+| `sweep.test.ts`, `track.test.ts`, `geometry.test.ts` | Viaduct and track meshes, offsets and orientations along the track, picked train ids |
+| `sight.test.ts`, `sun.test.ts`, `buildingStyle.test.ts` | Lines of sight, sun position, building style encoding |
+| `perf.test.ts`, `storage.test.ts` | Graphics presets and Auto, render pacing, saved choices with and without `localStorage` |
+
+Code that needs WebGL (`src/cesium/viewer.ts`'s `createViewer`, the layers and shaders) is checked by running the app; see [docs/demo-script.md](docs/demo-script.md).
 
 Rebuild the data (only needed when the GTFS or OSM snapshot changes):
 
