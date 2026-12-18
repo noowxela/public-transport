@@ -3,7 +3,7 @@ import * as Cesium from 'cesium';
 import type { LineData } from './lib/types';
 import { formatMyt, fullDate, mytDate, serviceDayStart, servicesOn, tripsInWindow, MYT_OFFSET_MS } from './lib/schedule';
 import { nightFactor, solarPosition } from './lib/sun';
-import { rideView, stationView, tunnelView, wholeLineView, SKYLINE, type Panels, type View } from './lib/views';
+import { featuredView, rideView, stationView, tunnelView, wholeLineView, SKYLINE, type Panels, type View } from './lib/views';
 import { changeCommute, loadCommute, resolveCommute, saveCommute, type CommutePair } from './lib/commutePref';
 import { createViewer, setSeeThrough, initialQuality, saveQuality, savedAutoQuality, saveAutoQuality, type ViewerSetup } from './cesium/viewer';
 import { cameraFor } from './cesium/views';
@@ -24,6 +24,7 @@ import { LineStrip } from './components/LineStrip';
 import { RideStrip } from './components/RideStrip';
 import { RideChooser, RideStatus, StationCard, TrainCard } from './components/RidePanel';
 import { CloseIcon } from './components/icons';
+import { FEATURED } from './lib/stationModel';
 
 type Selection = { type: 'station'; id: string } | { type: 'train'; tripId: string } | null;
 
@@ -60,6 +61,8 @@ export default function App() {
   const lineRef = useRef<LineData | null>(null);
   const pairRef = useRef<CommutePair | null>(null);
   const viewRef = useRef<ViewName | null>('ride');
+  /** Street height (m above the ellipsoid) at each station, once the terrain has been sampled. */
+  const groundRef = useRef<Record<string, number>>({});
 
   const [line, setLine] = useState<LineData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -109,6 +112,7 @@ export default function App() {
   const viewFor = (v: ViewName): View | null => {
     const l = lineRef.current; const p = pairRef.current;
     if (!l || !p) return null;
+    if (v === 'featured') { const id = FEATURED[l.id]; return id ? featuredView(l, id, portrait(), groundRef.current[id]) : null; }
     return v === 'ride' ? rideView(l, p.from, p.to, portrait()) : v === 'line' ? wholeLineView(l) : tunnelView(l);
   };
 
@@ -150,7 +154,11 @@ export default function App() {
         viewer.clock.clockStep = Cesium.ClockStep.SYSTEM_CLOCK_MULTIPLIER;
         viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(start.ms));
         viewer.clock.multiplier = speed;
-        const first: ViewName = params.get('view') === 'underground' ? 'tunnels' : params.get('view') === 'line' ? 'line' : 'ride';
+        const featured = data.stations.find((x) => x.id === FEATURED[data.id]);
+        if (featured) setup.env.setFocus(featured.lon, featured.lat);
+        const asked = params.get('view')?.toLowerCase();
+        const first: ViewName = asked === 'underground' ? 'tunnels' : asked === 'line' ? 'line'
+          : featured && (asked === featured.id.toLowerCase() || asked === featured.name.toLowerCase()) ? 'featured' : 'ride';
         setView(first);
         viewer.camera.setView(cameraFor(viewFor(first)!, panels()));
         if (first === 'tunnels') setSeeThroughState(true);
@@ -158,6 +166,9 @@ export default function App() {
 
         const geo = await buildGeometry(viewer, data);
         if (cancelled) return;
+        groundRef.current = geo.stationGround;
+        // the close view was aimed at a guessed street height; aim it again at the real one
+        if (viewRef.current === 'featured') viewer.camera.setView(cameraFor(viewFor('featured')!, panels()));
         // Drawn in this order within the opaque pass: viaduct, route line, trains (see route.ts).
         const base = viewer.scene.primitives.add(new Cesium.PrimitiveCollection(), 0) as Cesium.PrimitiveCollection;
         drawLine(viewer, data, geo);
@@ -206,7 +217,7 @@ export default function App() {
           const picked = viewer.scene.pick(e.position);
           const id: string | undefined = picked?.id instanceof Cesium.Entity ? picked.id.id : undefined;
           const tripId = id ? tripIdFromEntityId(id) : null;
-          if (id && /^(station|roof|platform-?1|fascia-?1|entrance|shaft):/.test(id)) setSelection({ type: 'station', id: id.split(':').pop()! });
+          if (id && /^(station|roof|platform-?1|fascia-?1|entrance|shaft|part\d+):/.test(id)) setSelection({ type: 'station', id: id.split(':').pop()! });
           else if (tripId) setSelection({ type: 'train', tripId });
           else setSelection(null);
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
@@ -389,7 +400,8 @@ export default function App() {
 
   const train = selection?.type === 'train' ? around.find((t) => t.id === selection.tripId) ?? trainsRef.current?.activeTrips.find((t) => t.id === selection.tripId) : undefined;
   const stationData = station && line ? line.stations.find((s) => s.id === station) : undefined;
-  const options = <MapOptions quality={quality} effective={effective} measuring={autoBusy} seeThrough={seeThrough} view={view} disabled={!ready} onQuality={changeQuality} onSeeThrough={setSeeThroughState} onView={goTo} />;
+  const featuredName = line ? line.stations.find((x) => x.id === FEATURED[line.id])?.name : undefined;
+  const options = <MapOptions featured={featuredName} quality={quality} effective={effective} measuring={autoBusy} seeThrough={seeThrough} view={view} disabled={!ready} onQuality={changeQuality} onSeeThrough={setSeeThroughState} onView={goTo} />;
 
   return (
     <div className="app" data-theme={theme} data-riding={commute.state === 'playing' || undefined}>
@@ -420,7 +432,7 @@ export default function App() {
         <div className="controls" data-block>
           {followTrip ? <button className="box following" aria-pressed="true" onClick={() => followRef.current?.release()}>Following the train</button>
             : commute.state === 'playing' ? <button className="box" aria-pressed="false" onClick={() => replayRef.current?.refollow()}>Follow the train</button>
-              : !riding && !phone && <ViewButtons view={view} disabled={!ready} onView={goTo} />}
+              : !riding && !phone && <ViewButtons view={view} disabled={!ready} featured={featuredName} onView={goTo} />}
           {options}
         </div>
         <Credits line={line} hasIon={hasIon} cesium={credits} />

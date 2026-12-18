@@ -2,21 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import type { Quality, QualityChoice } from '../cesium/environment';
 import { OptionsIcon } from './icons';
 
-export type ViewName = 'ride' | 'line' | 'tunnels';
+export type ViewName = 'ride' | 'line' | 'tunnels' | 'featured';
 const VIEWS: [ViewName, string][] = [['ride', 'Your ride'], ['line', 'Whole line'], ['tunnels', 'Tunnels']];
 const GRAPHICS: [QualityChoice, string][] = [['auto', 'Auto'], ['low', 'Low'], ['balanced', 'Medium'], ['high', 'High']];
 const NAMES: Record<Quality, string> = { low: 'low', balanced: 'medium', high: 'high' };
 
-export function ViewButtons({ view, disabled, onView }: { view: ViewName | null; disabled: boolean; onView: (v: ViewName) => void }) {
+/** `featured` names the line's featured station, which then gets a button of its own. */
+export function ViewButtons({ view, disabled, onView, featured }: { view: ViewName | null; disabled: boolean; onView: (v: ViewName) => void; featured?: string }) {
+  const views: [ViewName, string][] = featured ? [...VIEWS, ['featured', featured]] : VIEWS;
   return (
     <div className="segments" role="group" aria-label="Go to">
-      {VIEWS.map(([v, label]) => <button key={v} aria-pressed={view === v} disabled={disabled} onClick={() => onView(v)}>{label}</button>)}
+      {views.map(([v, label]) => <button key={v} aria-pressed={view === v} disabled={disabled} onClick={() => onView(v)}>{label}</button>)}
     </div>
   );
 }
 
-export function MapOptions({ quality, effective, measuring, seeThrough, view, disabled, onQuality, onSeeThrough, onView }: {
-  quality: QualityChoice; effective: Quality | null; measuring: boolean; seeThrough: boolean; view: ViewName | null; disabled: boolean;
+export function MapOptions({ quality, effective, measuring, seeThrough, view, disabled, onQuality, onSeeThrough, onView, featured }: {
+  quality: QualityChoice; effective: Quality | null; measuring: boolean; seeThrough: boolean; view: ViewName | null; disabled: boolean; featured?: string;
   onQuality: (q: QualityChoice) => void; onSeeThrough: (on: boolean) => void; onView: (v: ViewName) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -34,7 +36,7 @@ export function MapOptions({ quality, effective, measuring, seeThrough, view, di
       <button className="box" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="map-options" aria-label="Map options"><OptionsIcon /><span>Map options</span></button>
       {open && (
         <div className="popover" id="map-options" data-block>
-          <div className="phone-only"><h2>Go to</h2><ViewButtons view={view} disabled={disabled} onView={(v) => { onView(v); setOpen(false); }} /></div>
+          <div className="phone-only"><h2>Go to</h2><ViewButtons view={view} disabled={disabled} featured={featured} onView={(v) => { onView(v); setOpen(false); }} /></div>
           <h2 id="graphics-label">Graphics</h2>
           <div className="segments" role="group" aria-labelledby="graphics-label">
             {GRAPHICS.map(([q, label]) => <button key={q} aria-pressed={quality === q} disabled={disabled} onClick={() => onQuality(q)}>{label}</button>)}
