@@ -1,0 +1,608 @@
+
+<!doctype html>
+<html lang="en">
+
+<head>
+    <title>Code coverage report for scripts/build-train-model.mjs</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../prettify.css" />
+    <link rel="stylesheet" href="../base.css" />
+    <link rel="shortcut icon" type="image/x-icon" href="../favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="../theme.js"></script>
+    <style type='text/css'>
+        .coverage-summary .sorter {
+            background-image: url(../sort-arrow-sprite.png);
+        }
+    </style>
+</head>
+    
+<body>
+<div class='wrapper'>
+    
+    <div class='pad1'>
+        
+        <label class="theme-select quiet">
+            Theme
+            <select id="themeSelect" autocomplete="off">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="legacy">Legacy</option>
+            </select>
+        </label>
+
+        <h1><a href="../index.html">All files</a> / <a href="index.html">scripts</a> build-train-model.mjs</h1>
+        <div class='clearfix'>
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">0% </span>
+                <span class="quiet">Statements</span>
+                <span class='fraction'>0/143</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">0% </span>
+                <span class="quiet">Branches</span>
+                <span class='fraction'>0/33</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">0% </span>
+                <span class="quiet">Functions</span>
+                <span class='fraction'>0/17</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">0% </span>
+                <span class="quiet">Lines</span>
+                <span class='fraction'>0/111</span>
+            </div>
+        
+            
+        </div>
+        <p class="quiet">
+            Press <em>n</em> or <em>j</em> to go to the next uncovered block, <em>b</em>, <em>p</em> or <em>k</em> for the previous block.
+        </p>
+        <template id="filterTemplate">
+            <div class="quiet">
+                Filter:
+                <input type="search" id="fileSearch">
+            </div>
+        </template>
+    </div>
+    <div class='status-line low'></div>
+    
+    <pre><table class="coverage">
+<tr><td class="line-count quiet"><a name='L1'></a><a href='#L1'>1</a>
+<a name='L2'></a><a href='#L2'>2</a>
+<a name='L3'></a><a href='#L3'>3</a>
+<a name='L4'></a><a href='#L4'>4</a>
+<a name='L5'></a><a href='#L5'>5</a>
+<a name='L6'></a><a href='#L6'>6</a>
+<a name='L7'></a><a href='#L7'>7</a>
+<a name='L8'></a><a href='#L8'>8</a>
+<a name='L9'></a><a href='#L9'>9</a>
+<a name='L10'></a><a href='#L10'>10</a>
+<a name='L11'></a><a href='#L11'>11</a>
+<a name='L12'></a><a href='#L12'>12</a>
+<a name='L13'></a><a href='#L13'>13</a>
+<a name='L14'></a><a href='#L14'>14</a>
+<a name='L15'></a><a href='#L15'>15</a>
+<a name='L16'></a><a href='#L16'>16</a>
+<a name='L17'></a><a href='#L17'>17</a>
+<a name='L18'></a><a href='#L18'>18</a>
+<a name='L19'></a><a href='#L19'>19</a>
+<a name='L20'></a><a href='#L20'>20</a>
+<a name='L21'></a><a href='#L21'>21</a>
+<a name='L22'></a><a href='#L22'>22</a>
+<a name='L23'></a><a href='#L23'>23</a>
+<a name='L24'></a><a href='#L24'>24</a>
+<a name='L25'></a><a href='#L25'>25</a>
+<a name='L26'></a><a href='#L26'>26</a>
+<a name='L27'></a><a href='#L27'>27</a>
+<a name='L28'></a><a href='#L28'>28</a>
+<a name='L29'></a><a href='#L29'>29</a>
+<a name='L30'></a><a href='#L30'>30</a>
+<a name='L31'></a><a href='#L31'>31</a>
+<a name='L32'></a><a href='#L32'>32</a>
+<a name='L33'></a><a href='#L33'>33</a>
+<a name='L34'></a><a href='#L34'>34</a>
+<a name='L35'></a><a href='#L35'>35</a>
+<a name='L36'></a><a href='#L36'>36</a>
+<a name='L37'></a><a href='#L37'>37</a>
+<a name='L38'></a><a href='#L38'>38</a>
+<a name='L39'></a><a href='#L39'>39</a>
+<a name='L40'></a><a href='#L40'>40</a>
+<a name='L41'></a><a href='#L41'>41</a>
+<a name='L42'></a><a href='#L42'>42</a>
+<a name='L43'></a><a href='#L43'>43</a>
+<a name='L44'></a><a href='#L44'>44</a>
+<a name='L45'></a><a href='#L45'>45</a>
+<a name='L46'></a><a href='#L46'>46</a>
+<a name='L47'></a><a href='#L47'>47</a>
+<a name='L48'></a><a href='#L48'>48</a>
+<a name='L49'></a><a href='#L49'>49</a>
+<a name='L50'></a><a href='#L50'>50</a>
+<a name='L51'></a><a href='#L51'>51</a>
+<a name='L52'></a><a href='#L52'>52</a>
+<a name='L53'></a><a href='#L53'>53</a>
+<a name='L54'></a><a href='#L54'>54</a>
+<a name='L55'></a><a href='#L55'>55</a>
+<a name='L56'></a><a href='#L56'>56</a>
+<a name='L57'></a><a href='#L57'>57</a>
+<a name='L58'></a><a href='#L58'>58</a>
+<a name='L59'></a><a href='#L59'>59</a>
+<a name='L60'></a><a href='#L60'>60</a>
+<a name='L61'></a><a href='#L61'>61</a>
+<a name='L62'></a><a href='#L62'>62</a>
+<a name='L63'></a><a href='#L63'>63</a>
+<a name='L64'></a><a href='#L64'>64</a>
+<a name='L65'></a><a href='#L65'>65</a>
+<a name='L66'></a><a href='#L66'>66</a>
+<a name='L67'></a><a href='#L67'>67</a>
+<a name='L68'></a><a href='#L68'>68</a>
+<a name='L69'></a><a href='#L69'>69</a>
+<a name='L70'></a><a href='#L70'>70</a>
+<a name='L71'></a><a href='#L71'>71</a>
+<a name='L72'></a><a href='#L72'>72</a>
+<a name='L73'></a><a href='#L73'>73</a>
+<a name='L74'></a><a href='#L74'>74</a>
+<a name='L75'></a><a href='#L75'>75</a>
+<a name='L76'></a><a href='#L76'>76</a>
+<a name='L77'></a><a href='#L77'>77</a>
+<a name='L78'></a><a href='#L78'>78</a>
+<a name='L79'></a><a href='#L79'>79</a>
+<a name='L80'></a><a href='#L80'>80</a>
+<a name='L81'></a><a href='#L81'>81</a>
+<a name='L82'></a><a href='#L82'>82</a>
+<a name='L83'></a><a href='#L83'>83</a>
+<a name='L84'></a><a href='#L84'>84</a>
+<a name='L85'></a><a href='#L85'>85</a>
+<a name='L86'></a><a href='#L86'>86</a>
+<a name='L87'></a><a href='#L87'>87</a>
+<a name='L88'></a><a href='#L88'>88</a>
+<a name='L89'></a><a href='#L89'>89</a>
+<a name='L90'></a><a href='#L90'>90</a>
+<a name='L91'></a><a href='#L91'>91</a>
+<a name='L92'></a><a href='#L92'>92</a>
+<a name='L93'></a><a href='#L93'>93</a>
+<a name='L94'></a><a href='#L94'>94</a>
+<a name='L95'></a><a href='#L95'>95</a>
+<a name='L96'></a><a href='#L96'>96</a>
+<a name='L97'></a><a href='#L97'>97</a>
+<a name='L98'></a><a href='#L98'>98</a>
+<a name='L99'></a><a href='#L99'>99</a>
+<a name='L100'></a><a href='#L100'>100</a>
+<a name='L101'></a><a href='#L101'>101</a>
+<a name='L102'></a><a href='#L102'>102</a>
+<a name='L103'></a><a href='#L103'>103</a>
+<a name='L104'></a><a href='#L104'>104</a>
+<a name='L105'></a><a href='#L105'>105</a>
+<a name='L106'></a><a href='#L106'>106</a>
+<a name='L107'></a><a href='#L107'>107</a>
+<a name='L108'></a><a href='#L108'>108</a>
+<a name='L109'></a><a href='#L109'>109</a>
+<a name='L110'></a><a href='#L110'>110</a>
+<a name='L111'></a><a href='#L111'>111</a>
+<a name='L112'></a><a href='#L112'>112</a>
+<a name='L113'></a><a href='#L113'>113</a>
+<a name='L114'></a><a href='#L114'>114</a>
+<a name='L115'></a><a href='#L115'>115</a>
+<a name='L116'></a><a href='#L116'>116</a>
+<a name='L117'></a><a href='#L117'>117</a>
+<a name='L118'></a><a href='#L118'>118</a>
+<a name='L119'></a><a href='#L119'>119</a>
+<a name='L120'></a><a href='#L120'>120</a>
+<a name='L121'></a><a href='#L121'>121</a>
+<a name='L122'></a><a href='#L122'>122</a>
+<a name='L123'></a><a href='#L123'>123</a>
+<a name='L124'></a><a href='#L124'>124</a>
+<a name='L125'></a><a href='#L125'>125</a>
+<a name='L126'></a><a href='#L126'>126</a>
+<a name='L127'></a><a href='#L127'>127</a>
+<a name='L128'></a><a href='#L128'>128</a>
+<a name='L129'></a><a href='#L129'>129</a>
+<a name='L130'></a><a href='#L130'>130</a>
+<a name='L131'></a><a href='#L131'>131</a>
+<a name='L132'></a><a href='#L132'>132</a>
+<a name='L133'></a><a href='#L133'>133</a>
+<a name='L134'></a><a href='#L134'>134</a>
+<a name='L135'></a><a href='#L135'>135</a>
+<a name='L136'></a><a href='#L136'>136</a>
+<a name='L137'></a><a href='#L137'>137</a>
+<a name='L138'></a><a href='#L138'>138</a>
+<a name='L139'></a><a href='#L139'>139</a>
+<a name='L140'></a><a href='#L140'>140</a>
+<a name='L141'></a><a href='#L141'>141</a>
+<a name='L142'></a><a href='#L142'>142</a>
+<a name='L143'></a><a href='#L143'>143</a>
+<a name='L144'></a><a href='#L144'>144</a>
+<a name='L145'></a><a href='#L145'>145</a>
+<a name='L146'></a><a href='#L146'>146</a>
+<a name='L147'></a><a href='#L147'>147</a>
+<a name='L148'></a><a href='#L148'>148</a>
+<a name='L149'></a><a href='#L149'>149</a>
+<a name='L150'></a><a href='#L150'>150</a>
+<a name='L151'></a><a href='#L151'>151</a>
+<a name='L152'></a><a href='#L152'>152</a>
+<a name='L153'></a><a href='#L153'>153</a>
+<a name='L154'></a><a href='#L154'>154</a>
+<a name='L155'></a><a href='#L155'>155</a>
+<a name='L156'></a><a href='#L156'>156</a>
+<a name='L157'></a><a href='#L157'>157</a>
+<a name='L158'></a><a href='#L158'>158</a>
+<a name='L159'></a><a href='#L159'>159</a>
+<a name='L160'></a><a href='#L160'>160</a>
+<a name='L161'></a><a href='#L161'>161</a>
+<a name='L162'></a><a href='#L162'>162</a>
+<a name='L163'></a><a href='#L163'>163</a>
+<a name='L164'></a><a href='#L164'>164</a>
+<a name='L165'></a><a href='#L165'>165</a>
+<a name='L166'></a><a href='#L166'>166</a>
+<a name='L167'></a><a href='#L167'>167</a>
+<a name='L168'></a><a href='#L168'>168</a>
+<a name='L169'></a><a href='#L169'>169</a>
+<a name='L170'></a><a href='#L170'>170</a>
+<a name='L171'></a><a href='#L171'>171</a>
+<a name='L172'></a><a href='#L172'>172</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">#!/usr/bin/env node
+// Procedurally generate low-poly glTF models of a 4-car Kajang Line EMU (Siemens Inspiro style):
+// ~22 m cars, white/silver body, green + lime stripe, dark window band, doors, roof units, bogies.
+// Output (CC0, generated by this script): public/models/kgl-cab.glb, kgl-cab-rear.glb, kgl-mid.glb
+// Modelled with +X = direction of travel, +Y = up (rail top at y = 0); exported turned so +Z is forward
+// (glTF convention, which Cesium maps to its +X / travel direction). 1 unit = 1 m.
+// Usage: node scripts/build-train-model.mjs
+import { mkdir, writeFile } from 'node:fs/promises';
+import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+&nbsp;
+// GLTFExporter (binary) needs FileReader, which Node lacks.
+<span class="cstat-no" title="statement not covered" >globalThis.FileReader ??= class {</span>
+<span class="fstat-no" title="function not covered" >  re</span>adAsArrayBuffer(blob) { <span class="cstat-no" title="statement not covered" >blob.arrayBuffer().then(<span class="fstat-no" title="function not covered" >(b</span>) =&gt; { <span class="cstat-no" title="statement not covered" >this.result = b; <span class="cstat-no" title="statement not covered" ></span>this.onloadend?.(); </span>}); </span>}
+<span class="fstat-no" title="function not covered" >  re</span>adAsDataURL(blob) { <span class="cstat-no" title="statement not covered" >blob.arrayBuffer().then(<span class="fstat-no" title="function not covered" >(b</span>) =&gt; { <span class="cstat-no" title="statement not covered" >this.result = 'data:' + (blob.type || 'application/octet-stream') + ';base64,' + Buffer.from(b).toString('base64'); <span class="cstat-no" title="statement not covered" ></span>this.onloadend?.(); </span>}); </span>}
+};
+&nbsp;
+export const CAR_LENGTH = <span class="cstat-no" title="statement not covered" >22;</span>      // m, body length
+export const CAR_GAP = <span class="cstat-no" title="statement not covered" >0.8;</span>        // m, gangway between bodies
+const W = <span class="cstat-no" title="statement not covered" >3.0;</span>                     // body width
+const FLOOR = <span class="cstat-no" title="statement not covered" >1.0;</span>                 // body bottom above rail
+const ROOF = <span class="cstat-no" title="statement not covered" >3.8;</span>                  // roof height above rail
+&nbsp;
+const COLORS = <span class="cstat-no" title="statement not covered" >{</span>
+  body: 0xeef1f2, silver: 0xc9d0d3, green: 0x047940, lime: 0x7ac143, door: 0xdfe4e6,
+  dark: 0x2a2f31, bogie: 0x3b4144, roofUnit: 0xb8bfc2, gangway: 0x1f2426,
+};
+&nbsp;
+function <span class="fstat-no" title="function not covered" >tint(</span>geo, hex) {
+  const g = <span class="cstat-no" title="statement not covered" >geo.index ? geo.toNonIndexed() : geo;</span>
+<span class="cstat-no" title="statement not covered" >  g.deleteAttribute('uv');</span>
+  const c = <span class="cstat-no" title="statement not covered" >new THREE.Color(hex).convertSRGBToLinear();</span>
+  const n = <span class="cstat-no" title="statement not covered" >g.attributes.position.count;</span>
+  const arr = <span class="cstat-no" title="statement not covered" >new Float32Array(n * 3);</span>
+<span class="cstat-no" title="statement not covered" >  for (let i = <span class="cstat-no" title="statement not covered" >0;</span> i &lt; n; i++) { <span class="cstat-no" title="statement not covered" >arr[i * 3] = c.r; <span class="cstat-no" title="statement not covered" ></span>arr[i * 3 + 1] = c.g; <span class="cstat-no" title="statement not covered" ></span>arr[i * 3 + 2] = c.b; </span>}</span>
+<span class="cstat-no" title="statement not covered" >  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));</span>
+<span class="cstat-no" title="statement not covered" >  return g;</span>
+}
+const box = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(l</span>x, ly, lz, x, y, z, hex) =&gt; <span class="cstat-no" title="statement not covered" >tint(new THREE.BoxGeometry(lx, ly, lz).translate(x, y, z), hex);</span></span>
+const plain = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(g</span>eo) =&gt; { const g = <span class="cstat-no" title="statement not covered" >geo.index ? geo.toNonIndexed() : geo;</span> <span class="cstat-no" title="statement not covered" >g.deleteAttribute('uv'); <span class="cstat-no" title="statement not covered" ></span>return g; </span>};</span>
+&nbsp;
+/** Body shell: side profile (x,y) extruded across the width with rounded (bevelled) edges. */
+function <span class="fstat-no" title="function not covered" >shell(</span>cab) {
+  const b = <span class="cstat-no" title="statement not covered" >0.28;</span> // bevel
+  const x0 = <span class="cstat-no" title="statement not covered" >-CAR_LENGTH / 2 + b;</span> const x1 = <span class="cstat-no" title="statement not covered" >CAR_LENGTH / 2 - b;</span>
+  const y0 = <span class="cstat-no" title="statement not covered" >FLOOR + b;</span> const y1 = <span class="cstat-no" title="statement not covered" >ROOF - b;</span>
+  const s = <span class="cstat-no" title="statement not covered" >new THREE.Shape();</span>
+<span class="cstat-no" title="statement not covered" >  s.moveTo(x0, y0);</span>
+<span class="cstat-no" title="statement not covered" >  if (cab) {</span>
+<span class="cstat-no" title="statement not covered" >    s.lineTo(x1, y0); </span>           // bottom to the nose
+<span class="cstat-no" title="statement not covered" >    s.lineTo(x1, 2.05); </span>         // vertical lower nose
+<span class="cstat-no" title="statement not covered" >    s.lineTo(x1 - 0.55, 3.05); </span>  // raked windscreen
+<span class="cstat-no" title="statement not covered" >    s.quadraticCurveTo(x1 - 1.1, y1, x1 - 2.0, y1); </span>// rounded roof edge
+  } else {
+<span class="cstat-no" title="statement not covered" >    s.lineTo(x1, y0);</span>
+<span class="cstat-no" title="statement not covered" >    s.lineTo(x1, y1);</span>
+  }
+<span class="cstat-no" title="statement not covered" >  s.lineTo(x0, y1);</span>
+<span class="cstat-no" title="statement not covered" >  s.lineTo(x0, y0);</span>
+  const depth = <span class="cstat-no" title="statement not covered" >W - 2 * b;</span>
+  const g = <span class="cstat-no" title="statement not covered" >new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 6 });</span>
+<span class="cstat-no" title="statement not covered" >  g.translate(0, 0, -depth / 2);</span>
+<span class="cstat-no" title="statement not covered" >  return tint(g, COLORS.body);</span>
+}
+&nbsp;
+function <span class="fstat-no" title="function not covered" >buildCar(</span>{ cab, lights }) {
+  const opaque = <span class="cstat-no" title="statement not covered" >[shell(cab)];</span>
+  const glass = <span class="cstat-no" title="statement not covered" >[];</span>
+  const L = <span class="cstat-no" title="statement not covered" >CAR_LENGTH;</span>
+  const noseX = <span class="cstat-no" title="statement not covered" >L / 2;</span>
+  const sideEnd = <span class="cstat-no" title="statement not covered" >cab ? noseX - 0.6 : noseX - 0.05;</span>   // where side decals stop at the cab
+  const z = <span class="cstat-no" title="statement not covered" >W / 2 + 0.012;</span>
+  const decal = <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >(x</span>0, x1, y0, y1, hex, out = <span class="branch-0 cbranch-no" title="branch not covered" >[])</span> =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >    for (const sz of [-1, 1]) <span class="cstat-no" title="statement not covered" >out.push(box(x1 - x0, y1 - y0, 0.02, (x0 + x1) / 2, (y0 + y1) / 2, sz * z, hex));</span></span>
+<span class="cstat-no" title="statement not covered" >    return out;</span>
+  };
+  // stripes
+<span class="cstat-no" title="statement not covered" >  decal(-L / 2 + 0.05, sideEnd, 1.22, 1.72, COLORS.green, opaque);</span>
+<span class="cstat-no" title="statement not covered" >  decal(-L / 2 + 0.05, sideEnd, 1.76, 1.84, COLORS.lime, opaque);</span>
+  // lower silver skirt band
+<span class="cstat-no" title="statement not covered" >  decal(-L / 2 + 0.05, sideEnd, 1.02, 1.2, COLORS.silver, opaque);</span>
+  // 4 doors per side, windows between them
+  const doorW = <span class="cstat-no" title="statement not covered" >1.4;</span>
+  const doorX = <span class="cstat-no" title="statement not covered" >[-7.35, -2.45, 2.45, 7.35].map(<span class="fstat-no" title="function not covered" >(x</span>) =&gt; <span class="cstat-no" title="statement not covered" >x - (cab ? 0.6 : 0))</span>;</span>
+<span class="cstat-no" title="statement not covered" >  for (const x of doorX) {</span>
+<span class="cstat-no" title="statement not covered" >    decal(x - doorW / 2, x + doorW / 2, 1.05, 3.22, COLORS.door, opaque);</span>
+<span class="cstat-no" title="statement not covered" >    for (const dx of [-0.36, 0.36]) {</span>
+<span class="cstat-no" title="statement not covered" >      for (const sz of [-1, 1]) <span class="cstat-no" title="statement not covered" >glass.push(plain(new THREE.BoxGeometry(0.56, 1.05, 0.03).translate(x + dx, 2.6, sz * (z + 0.006))));</span></span>
+    }
+    // door seam
+<span class="cstat-no" title="statement not covered" >    decal(x - 0.02, x + 0.02, 1.05, 3.22, COLORS.dark, opaque);</span>
+  }
+  const winEdges = <span class="cstat-no" title="statement not covered" >[-L / 2 + 0.7, ...doorX.flatMap(<span class="fstat-no" title="function not covered" >(x</span>) =&gt; <span class="cstat-no" title="statement not covered" >[x - doorW / 2 - 0.25, x + doorW / 2 + 0.25])</span>, (cab ? noseX - 2.6 : L / 2 - 0.7)];</span>
+<span class="cstat-no" title="statement not covered" >  for (let i = <span class="cstat-no" title="statement not covered" >0;</span> i &lt; winEdges.length; i += 2) {</span>
+    const a = <span class="cstat-no" title="statement not covered" >winEdges[i];</span> const b2 = <span class="cstat-no" title="statement not covered" >winEdges[i + 1];</span>
+<span class="cstat-no" title="statement not covered" >    if (b2 - a &lt; 0.6) <span class="cstat-no" title="statement not covered" >continue;</span></span>
+<span class="cstat-no" title="statement not covered" >    for (const sz of [-1, 1]) <span class="cstat-no" title="statement not covered" >glass.push(plain(new THREE.BoxGeometry(b2 - a, 0.95, 0.03).translate((a + b2) / 2, 2.55, sz * z)));</span></span>
+  }
+  // roof equipment (A/C units) and a roof line
+<span class="cstat-no" title="statement not covered" >  for (const x of [-5.5, 5.5]) <span class="cstat-no" title="statement not covered" >opaque.push(box(3.6, 0.32, 2.0, x - (cab ? 0.8 : 0), ROOF + 0.12, 0, COLORS.roofUnit));</span></span>
+  // underframe and skirt
+<span class="cstat-no" title="statement not covered" >  opaque.push(box(L - 2.2, 0.5, 2.7, cab ? -0.4 : 0, 0.78, 0, COLORS.dark));</span>
+  // bogies: frame + 4 wheels each
+  const bogieX = <span class="cstat-no" title="statement not covered" >[-(L / 2 - 3.6), L / 2 - 3.6];</span>
+<span class="cstat-no" title="statement not covered" >  for (const bx of bogieX) {</span>
+<span class="cstat-no" title="statement not covered" >    opaque.push(box(2.8, 0.45, 2.3, bx, 0.62, 0, COLORS.bogie));</span>
+<span class="cstat-no" title="statement not covered" >    for (const dx of [-0.95, 0.95]) <span class="cstat-no" title="statement not covered" >for (const sz of [-1, 1]) {</span></span>
+<span class="cstat-no" title="statement not covered" >      opaque.push(tint(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 14).rotateX(Math.PI / 2).translate(bx + dx, 0.42, sz * 0.72), COLORS.bogie));</span>
+    }
+  }
+  // gangway bellows at non-cab ends
+  const ends = <span class="cstat-no" title="statement not covered" >cab ? [-1] : [-1, 1];</span>
+<span class="cstat-no" title="statement not covered" >  for (const e of ends) <span class="cstat-no" title="statement not covered" >opaque.push(box(CAR_GAP / 2 + 0.05, 2.4, 2.3, e * (L / 2 + CAR_GAP / 4 - 0.02), 2.25, 0, COLORS.gangway));</span></span>
+  const lamps = <span class="cstat-no" title="statement not covered" >[];</span>
+<span class="cstat-no" title="statement not covered" >  if (cab) {</span>
+    // windscreen on the raked face
+    const ang = <span class="cstat-no" title="statement not covered" >Math.atan2(3.05 - 2.05, 0.55);</span>
+    const ws = <span class="cstat-no" title="statement not covered" >new THREE.BoxGeometry(0.04, 1.08, 2.3).rotateZ(-(Math.PI / 2 - ang)).translate(noseX - 0.28 + 0.02, 2.56, 0);</span>
+<span class="cstat-no" title="statement not covered" >    glass.push(plain(ws));</span>
+    // front stripe + dark lower nose + coupler
+<span class="cstat-no" title="statement not covered" >    opaque.push(box(0.04, 0.5, 2.5, noseX + 0.005, 1.47, 0, COLORS.green));</span>
+<span class="cstat-no" title="statement not covered" >    opaque.push(box(0.04, 0.08, 2.5, noseX + 0.005, 1.8, 0, COLORS.lime));</span>
+<span class="cstat-no" title="statement not covered" >    opaque.push(box(0.5, 0.3, 0.5, noseX + 0.1, 0.85, 0, COLORS.dark));</span>
+    // lamps
+<span class="cstat-no" title="statement not covered" >    for (const sz of [-1, 1]) <span class="cstat-no" title="statement not covered" >lamps.push(plain(new THREE.BoxGeometry(0.06, 0.16, 0.42).translate(noseX + 0.02, 1.95, sz * 0.95)));</span></span>
+  }
+  const body = <span class="cstat-no" title="statement not covered" >new THREE.Mesh(mergeVertices(mergeGeometries(opaque)), new THREE.MeshStandardMaterial({ name: 'body', vertexColors: true, metalness: 0.25, roughness: 0.42 }));</span>
+<span class="cstat-no" title="statement not covered" >  body.name = 'body';</span>
+  const group = <span class="cstat-no" title="statement not covered" >new THREE.Group();</span>
+<span class="cstat-no" title="statement not covered" >  group.add(body);</span>
+  const gl = <span class="cstat-no" title="statement not covered" >new THREE.Mesh(mergeVertices(mergeGeometries(glass)), new THREE.MeshStandardMaterial({ name: 'glass', color: 0x14232a, metalness: 0.7, roughness: 0.12 }));</span>
+<span class="cstat-no" title="statement not covered" >  gl.name = 'glass';</span>
+<span class="cstat-no" title="statement not covered" >  group.add(gl);</span>
+<span class="cstat-no" title="statement not covered" >  if (lamps.length) {</span>
+    const col = <span class="cstat-no" title="statement not covered" >lights === 'tail' ? 0xff2a2a : 0xfff6dd;</span>
+    const lm = <span class="cstat-no" title="statement not covered" >new THREE.Mesh(mergeGeometries(lamps), new THREE.MeshStandardMaterial({ name: 'lamps', color: col, emissive: col, emissiveIntensity: 1 }));</span>
+<span class="cstat-no" title="statement not covered" >    lm.name = 'lamps';</span>
+<span class="cstat-no" title="statement not covered" >    group.add(lm);</span>
+  }
+<span class="cstat-no" title="statement not covered" >  return group;</span>
+}
+&nbsp;
+async function <span class="fstat-no" title="function not covered" >exportGlb(</span>object, file) {
+  // Built with +X forward; glTF/Cesium expect +Z forward (Cesium maps glTF +Z to its +X), so turn it.
+  const root = <span class="cstat-no" title="statement not covered" >new THREE.Group();</span>
+<span class="cstat-no" title="statement not covered" >  root.rotation.y = -Math.PI / 2;</span>
+<span class="cstat-no" title="statement not covered" >  root.add(object);</span>
+  const exporter = <span class="cstat-no" title="statement not covered" >new GLTFExporter();</span>
+  const glb = <span class="cstat-no" title="statement not covered" >await exporter.parseAsync(root, { binary: true });</span>
+<span class="cstat-no" title="statement not covered" >  await writeFile(file, Buffer.from(glb));</span>
+<span class="cstat-no" title="statement not covered" >  return glb.byteLength;</span>
+}
+&nbsp;
+const models = <span class="cstat-no" title="statement not covered" >{</span>
+  'kgl-cab.glb': <span class="fstat-no" title="function not covered" >()</span> =&gt; <span class="cstat-no" title="statement not covered" >buildCar({ cab: true, lights: 'head' }),</span>
+  // the rear cab faces backwards: same car turned 180° about the vertical axis, with tail lamps
+  'kgl-cab-rear.glb': <span class="fstat-no" title="function not covered" >()</span> =&gt; { const g = <span class="cstat-no" title="statement not covered" >buildCar({ cab: true, lights: 'tail' });</span> <span class="cstat-no" title="statement not covered" >g.rotation.y = Math.PI; </span>const w = <span class="cstat-no" title="statement not covered" >new THREE.Group();</span> <span class="cstat-no" title="statement not covered" >w.add(g); <span class="cstat-no" title="statement not covered" ></span>return w; </span>},
+  'kgl-mid.glb': <span class="fstat-no" title="function not covered" >()</span> =&gt; <span class="cstat-no" title="statement not covered" >buildCar({ cab: false }),</span>
+};
+&nbsp;
+<span class="cstat-no" title="statement not covered" >if (import.meta.url === 'file://' + process.argv[1]) {</span>
+<span class="cstat-no" title="statement not covered" >  await mkdir('public/models', { recursive: true });</span>
+<span class="cstat-no" title="statement not covered" >  for (const [name, make] of Object.entries(models)) {</span>
+    const obj = <span class="cstat-no" title="statement not covered" >make();</span>
+    let tris = <span class="cstat-no" title="statement not covered" >0;</span>
+<span class="cstat-no" title="statement not covered" >    obj.traverse(<span class="fstat-no" title="function not covered" >(o</span>) =&gt; { <span class="cstat-no" title="statement not covered" >if (o.isMesh) <span class="cstat-no" title="statement not covered" >tris += o.geometry.attributes.position.count / 3; </span></span>});</span>
+    const bytes = <span class="cstat-no" title="statement not covered" >await exportGlb(obj, 'public/models/' + name);</span>
+<span class="cstat-no" title="statement not covered" >    console.log(name + ': ' + Math.round(tris) + ' triangles, ' + (bytes / 1024).toFixed(1) + ' KB');</span>
+  }
+}
+&nbsp;</pre></td></tr></table></pre>
+
+                <div class='push'></div><!-- for sticky footer -->
+            </div><!-- /wrapper -->
+            <div class='footer quiet pad2 space-top1 center small'>
+                Code coverage generated by
+                <a href="https://vitest.dev/" target="_blank" rel="noopener noreferrer">Vitest</a>
+                at 2026-12-18T00:39:26.276Z
+            </div>
+        <script src="../prettify.js"></script>
+        <script src="../sorter.js"></script>
+        <script src="../block-navigation.js"></script>
+        <script src="../tooltip.js"></script>
+        <script src="../init.js"></script>
+    </body>
+</html>
+    

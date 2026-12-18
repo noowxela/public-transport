@@ -63,15 +63,23 @@ export function rideView(line: LineData, from: string, to: string, portrait = fa
   return { points: line.stations.slice(lo, hi + 1).map(spot), ...look, sky: 0.32 };
 }
 
-/** One station from close by, seen across the tracks. */
-export function stationView(line: LineData, id: string, portrait = false): View {
+/** One station from close by, seen across the tracks; `span` is how much track either side stays in the picture. */
+export function stationView(line: LineData, id: string, portrait = false, span = 260, pitchDeg = -22, ground = GROUND): View {
   const i = Math.max(0, line.stations.findIndex((s) => s.id === id));
   const s = line.stations[i];
   const a = line.stations[Math.max(0, i - 1)]; const b = line.stations[Math.min(line.stations.length - 1, i + 1)];
   const { headingDeg } = lookAlong(a, b, portrait, 35);
   const along = (bearing(a.lon, a.lat, b.lon, b.lat) * Math.PI) / 180;
-  const at = (m: number): Spot => ({ lon: s.lon + (Math.sin(along) * m) / (111320 * Math.cos((s.lat * Math.PI) / 180)), lat: s.lat + (Math.cos(along) * m) / 110570, h: GROUND + s.height });
-  return { points: [at(-260), at(0), at(260)], headingDeg, pitchDeg: -22, sky: 0.45 };
+  const at = (m: number): Spot => ({ lon: s.lon + (Math.sin(along) * m) / (111320 * Math.cos((s.lat * Math.PI) / 180)), lat: s.lat + (Math.cos(along) * m) / 110570, h: ground + s.height });
+  return { points: [at(-span), at(0), at(span)], headingDeg, pitchDeg, sky: 0.45 };
+}
+
+/**
+ * The featured station close up: the whole station and its street fill the picture, looking only a little down.
+ * Close up, a guessed ground height shows, so pass the real one once the terrain is known.
+ */
+export function featuredView(line: LineData, id: string, portrait = false, ground = GROUND): View {
+  return stationView(line, id, portrait, 110, -16, ground);
 }
 
 /** Every station, with the line running left to right like the strip. */

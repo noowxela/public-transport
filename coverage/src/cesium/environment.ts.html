@@ -1,0 +1,737 @@
+
+<!doctype html>
+<html lang="en">
+
+<head>
+    <title>Code coverage report for src/cesium/environment.ts</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../prettify.css" />
+    <link rel="stylesheet" href="../../base.css" />
+    <link rel="shortcut icon" type="image/x-icon" href="../../favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="../../theme.js"></script>
+    <style type='text/css'>
+        .coverage-summary .sorter {
+            background-image: url(../../sort-arrow-sprite.png);
+        }
+    </style>
+</head>
+    
+<body>
+<div class='wrapper'>
+    
+    <div class='pad1'>
+        
+        <label class="theme-select quiet">
+            Theme
+            <select id="themeSelect" autocomplete="off">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="legacy">Legacy</option>
+            </select>
+        </label>
+
+        <h1><a href="../../index.html">All files</a> / <a href="index.html">src/cesium</a> environment.ts</h1>
+        <div class='clearfix'>
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">18.84% </span>
+                <span class="quiet">Statements</span>
+                <span class='fraction'>26/138</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">30% </span>
+                <span class="quiet">Branches</span>
+                <span class='fraction'>15/50</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">23.07% </span>
+                <span class="quiet">Functions</span>
+                <span class='fraction'>3/13</span>
+            </div>
+        
+            
+            <div class='fl pad1y space-right2'>
+                <span class="strong">19.13% </span>
+                <span class="quiet">Lines</span>
+                <span class='fraction'>22/115</span>
+            </div>
+        
+            
+        </div>
+        <p class="quiet">
+            Press <em>n</em> or <em>j</em> to go to the next uncovered block, <em>b</em>, <em>p</em> or <em>k</em> for the previous block.
+        </p>
+        <template id="filterTemplate">
+            <div class="quiet">
+                Filter:
+                <input type="search" id="fileSearch">
+            </div>
+        </template>
+    </div>
+    <div class='status-line low'></div>
+    
+    <pre><table class="coverage">
+<tr><td class="line-count quiet"><a name='L1'></a><a href='#L1'>1</a>
+<a name='L2'></a><a href='#L2'>2</a>
+<a name='L3'></a><a href='#L3'>3</a>
+<a name='L4'></a><a href='#L4'>4</a>
+<a name='L5'></a><a href='#L5'>5</a>
+<a name='L6'></a><a href='#L6'>6</a>
+<a name='L7'></a><a href='#L7'>7</a>
+<a name='L8'></a><a href='#L8'>8</a>
+<a name='L9'></a><a href='#L9'>9</a>
+<a name='L10'></a><a href='#L10'>10</a>
+<a name='L11'></a><a href='#L11'>11</a>
+<a name='L12'></a><a href='#L12'>12</a>
+<a name='L13'></a><a href='#L13'>13</a>
+<a name='L14'></a><a href='#L14'>14</a>
+<a name='L15'></a><a href='#L15'>15</a>
+<a name='L16'></a><a href='#L16'>16</a>
+<a name='L17'></a><a href='#L17'>17</a>
+<a name='L18'></a><a href='#L18'>18</a>
+<a name='L19'></a><a href='#L19'>19</a>
+<a name='L20'></a><a href='#L20'>20</a>
+<a name='L21'></a><a href='#L21'>21</a>
+<a name='L22'></a><a href='#L22'>22</a>
+<a name='L23'></a><a href='#L23'>23</a>
+<a name='L24'></a><a href='#L24'>24</a>
+<a name='L25'></a><a href='#L25'>25</a>
+<a name='L26'></a><a href='#L26'>26</a>
+<a name='L27'></a><a href='#L27'>27</a>
+<a name='L28'></a><a href='#L28'>28</a>
+<a name='L29'></a><a href='#L29'>29</a>
+<a name='L30'></a><a href='#L30'>30</a>
+<a name='L31'></a><a href='#L31'>31</a>
+<a name='L32'></a><a href='#L32'>32</a>
+<a name='L33'></a><a href='#L33'>33</a>
+<a name='L34'></a><a href='#L34'>34</a>
+<a name='L35'></a><a href='#L35'>35</a>
+<a name='L36'></a><a href='#L36'>36</a>
+<a name='L37'></a><a href='#L37'>37</a>
+<a name='L38'></a><a href='#L38'>38</a>
+<a name='L39'></a><a href='#L39'>39</a>
+<a name='L40'></a><a href='#L40'>40</a>
+<a name='L41'></a><a href='#L41'>41</a>
+<a name='L42'></a><a href='#L42'>42</a>
+<a name='L43'></a><a href='#L43'>43</a>
+<a name='L44'></a><a href='#L44'>44</a>
+<a name='L45'></a><a href='#L45'>45</a>
+<a name='L46'></a><a href='#L46'>46</a>
+<a name='L47'></a><a href='#L47'>47</a>
+<a name='L48'></a><a href='#L48'>48</a>
+<a name='L49'></a><a href='#L49'>49</a>
+<a name='L50'></a><a href='#L50'>50</a>
+<a name='L51'></a><a href='#L51'>51</a>
+<a name='L52'></a><a href='#L52'>52</a>
+<a name='L53'></a><a href='#L53'>53</a>
+<a name='L54'></a><a href='#L54'>54</a>
+<a name='L55'></a><a href='#L55'>55</a>
+<a name='L56'></a><a href='#L56'>56</a>
+<a name='L57'></a><a href='#L57'>57</a>
+<a name='L58'></a><a href='#L58'>58</a>
+<a name='L59'></a><a href='#L59'>59</a>
+<a name='L60'></a><a href='#L60'>60</a>
+<a name='L61'></a><a href='#L61'>61</a>
+<a name='L62'></a><a href='#L62'>62</a>
+<a name='L63'></a><a href='#L63'>63</a>
+<a name='L64'></a><a href='#L64'>64</a>
+<a name='L65'></a><a href='#L65'>65</a>
+<a name='L66'></a><a href='#L66'>66</a>
+<a name='L67'></a><a href='#L67'>67</a>
+<a name='L68'></a><a href='#L68'>68</a>
+<a name='L69'></a><a href='#L69'>69</a>
+<a name='L70'></a><a href='#L70'>70</a>
+<a name='L71'></a><a href='#L71'>71</a>
+<a name='L72'></a><a href='#L72'>72</a>
+<a name='L73'></a><a href='#L73'>73</a>
+<a name='L74'></a><a href='#L74'>74</a>
+<a name='L75'></a><a href='#L75'>75</a>
+<a name='L76'></a><a href='#L76'>76</a>
+<a name='L77'></a><a href='#L77'>77</a>
+<a name='L78'></a><a href='#L78'>78</a>
+<a name='L79'></a><a href='#L79'>79</a>
+<a name='L80'></a><a href='#L80'>80</a>
+<a name='L81'></a><a href='#L81'>81</a>
+<a name='L82'></a><a href='#L82'>82</a>
+<a name='L83'></a><a href='#L83'>83</a>
+<a name='L84'></a><a href='#L84'>84</a>
+<a name='L85'></a><a href='#L85'>85</a>
+<a name='L86'></a><a href='#L86'>86</a>
+<a name='L87'></a><a href='#L87'>87</a>
+<a name='L88'></a><a href='#L88'>88</a>
+<a name='L89'></a><a href='#L89'>89</a>
+<a name='L90'></a><a href='#L90'>90</a>
+<a name='L91'></a><a href='#L91'>91</a>
+<a name='L92'></a><a href='#L92'>92</a>
+<a name='L93'></a><a href='#L93'>93</a>
+<a name='L94'></a><a href='#L94'>94</a>
+<a name='L95'></a><a href='#L95'>95</a>
+<a name='L96'></a><a href='#L96'>96</a>
+<a name='L97'></a><a href='#L97'>97</a>
+<a name='L98'></a><a href='#L98'>98</a>
+<a name='L99'></a><a href='#L99'>99</a>
+<a name='L100'></a><a href='#L100'>100</a>
+<a name='L101'></a><a href='#L101'>101</a>
+<a name='L102'></a><a href='#L102'>102</a>
+<a name='L103'></a><a href='#L103'>103</a>
+<a name='L104'></a><a href='#L104'>104</a>
+<a name='L105'></a><a href='#L105'>105</a>
+<a name='L106'></a><a href='#L106'>106</a>
+<a name='L107'></a><a href='#L107'>107</a>
+<a name='L108'></a><a href='#L108'>108</a>
+<a name='L109'></a><a href='#L109'>109</a>
+<a name='L110'></a><a href='#L110'>110</a>
+<a name='L111'></a><a href='#L111'>111</a>
+<a name='L112'></a><a href='#L112'>112</a>
+<a name='L113'></a><a href='#L113'>113</a>
+<a name='L114'></a><a href='#L114'>114</a>
+<a name='L115'></a><a href='#L115'>115</a>
+<a name='L116'></a><a href='#L116'>116</a>
+<a name='L117'></a><a href='#L117'>117</a>
+<a name='L118'></a><a href='#L118'>118</a>
+<a name='L119'></a><a href='#L119'>119</a>
+<a name='L120'></a><a href='#L120'>120</a>
+<a name='L121'></a><a href='#L121'>121</a>
+<a name='L122'></a><a href='#L122'>122</a>
+<a name='L123'></a><a href='#L123'>123</a>
+<a name='L124'></a><a href='#L124'>124</a>
+<a name='L125'></a><a href='#L125'>125</a>
+<a name='L126'></a><a href='#L126'>126</a>
+<a name='L127'></a><a href='#L127'>127</a>
+<a name='L128'></a><a href='#L128'>128</a>
+<a name='L129'></a><a href='#L129'>129</a>
+<a name='L130'></a><a href='#L130'>130</a>
+<a name='L131'></a><a href='#L131'>131</a>
+<a name='L132'></a><a href='#L132'>132</a>
+<a name='L133'></a><a href='#L133'>133</a>
+<a name='L134'></a><a href='#L134'>134</a>
+<a name='L135'></a><a href='#L135'>135</a>
+<a name='L136'></a><a href='#L136'>136</a>
+<a name='L137'></a><a href='#L137'>137</a>
+<a name='L138'></a><a href='#L138'>138</a>
+<a name='L139'></a><a href='#L139'>139</a>
+<a name='L140'></a><a href='#L140'>140</a>
+<a name='L141'></a><a href='#L141'>141</a>
+<a name='L142'></a><a href='#L142'>142</a>
+<a name='L143'></a><a href='#L143'>143</a>
+<a name='L144'></a><a href='#L144'>144</a>
+<a name='L145'></a><a href='#L145'>145</a>
+<a name='L146'></a><a href='#L146'>146</a>
+<a name='L147'></a><a href='#L147'>147</a>
+<a name='L148'></a><a href='#L148'>148</a>
+<a name='L149'></a><a href='#L149'>149</a>
+<a name='L150'></a><a href='#L150'>150</a>
+<a name='L151'></a><a href='#L151'>151</a>
+<a name='L152'></a><a href='#L152'>152</a>
+<a name='L153'></a><a href='#L153'>153</a>
+<a name='L154'></a><a href='#L154'>154</a>
+<a name='L155'></a><a href='#L155'>155</a>
+<a name='L156'></a><a href='#L156'>156</a>
+<a name='L157'></a><a href='#L157'>157</a>
+<a name='L158'></a><a href='#L158'>158</a>
+<a name='L159'></a><a href='#L159'>159</a>
+<a name='L160'></a><a href='#L160'>160</a>
+<a name='L161'></a><a href='#L161'>161</a>
+<a name='L162'></a><a href='#L162'>162</a>
+<a name='L163'></a><a href='#L163'>163</a>
+<a name='L164'></a><a href='#L164'>164</a>
+<a name='L165'></a><a href='#L165'>165</a>
+<a name='L166'></a><a href='#L166'>166</a>
+<a name='L167'></a><a href='#L167'>167</a>
+<a name='L168'></a><a href='#L168'>168</a>
+<a name='L169'></a><a href='#L169'>169</a>
+<a name='L170'></a><a href='#L170'>170</a>
+<a name='L171'></a><a href='#L171'>171</a>
+<a name='L172'></a><a href='#L172'>172</a>
+<a name='L173'></a><a href='#L173'>173</a>
+<a name='L174'></a><a href='#L174'>174</a>
+<a name='L175'></a><a href='#L175'>175</a>
+<a name='L176'></a><a href='#L176'>176</a>
+<a name='L177'></a><a href='#L177'>177</a>
+<a name='L178'></a><a href='#L178'>178</a>
+<a name='L179'></a><a href='#L179'>179</a>
+<a name='L180'></a><a href='#L180'>180</a>
+<a name='L181'></a><a href='#L181'>181</a>
+<a name='L182'></a><a href='#L182'>182</a>
+<a name='L183'></a><a href='#L183'>183</a>
+<a name='L184'></a><a href='#L184'>184</a>
+<a name='L185'></a><a href='#L185'>185</a>
+<a name='L186'></a><a href='#L186'>186</a>
+<a name='L187'></a><a href='#L187'>187</a>
+<a name='L188'></a><a href='#L188'>188</a>
+<a name='L189'></a><a href='#L189'>189</a>
+<a name='L190'></a><a href='#L190'>190</a>
+<a name='L191'></a><a href='#L191'>191</a>
+<a name='L192'></a><a href='#L192'>192</a>
+<a name='L193'></a><a href='#L193'>193</a>
+<a name='L194'></a><a href='#L194'>194</a>
+<a name='L195'></a><a href='#L195'>195</a>
+<a name='L196'></a><a href='#L196'>196</a>
+<a name='L197'></a><a href='#L197'>197</a>
+<a name='L198'></a><a href='#L198'>198</a>
+<a name='L199'></a><a href='#L199'>199</a>
+<a name='L200'></a><a href='#L200'>200</a>
+<a name='L201'></a><a href='#L201'>201</a>
+<a name='L202'></a><a href='#L202'>202</a>
+<a name='L203'></a><a href='#L203'>203</a>
+<a name='L204'></a><a href='#L204'>204</a>
+<a name='L205'></a><a href='#L205'>205</a>
+<a name='L206'></a><a href='#L206'>206</a>
+<a name='L207'></a><a href='#L207'>207</a>
+<a name='L208'></a><a href='#L208'>208</a>
+<a name='L209'></a><a href='#L209'>209</a>
+<a name='L210'></a><a href='#L210'>210</a>
+<a name='L211'></a><a href='#L211'>211</a>
+<a name='L212'></a><a href='#L212'>212</a>
+<a name='L213'></a><a href='#L213'>213</a>
+<a name='L214'></a><a href='#L214'>214</a>
+<a name='L215'></a><a href='#L215'>215</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">7x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">6x</span>
+<span class="cline-any cline-yes">5x</span>
+<span class="cline-any cline-yes">4x</span>
+<span class="cline-any cline-yes">3x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-yes">2x</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">import * as Cesium from 'cesium';
+import { imageryLook, nightFactor, smoothstep, solarPosition, sunEnu } from '../lib/sun';
+import type { CityLook } from './city';
+&nbsp;
+export type Quality = 'low' | 'balanced' | 'high';
+export const QUALITIES: Quality[] = ['low', 'balanced', 'high'];
+/** What the user picks: a fixed preset or Auto (measure fps once, step down, remember). */
+export type QualityChoice = Quality | 'auto';
+export const QUALITY_CHOICES: QualityChoice[] = ['auto', 'low', 'balanced', 'high'];
+&nbsp;
+export interface QualitySettings {
+  shadows: boolean; shadowSize: number; softShadows: boolean; shadowDistance: number; ao: boolean;
+  facadeShader: boolean;
+  /** facade window-grid detail: 1 = full, smaller = the grid fades into flat colours closer to the camera */
+  facadeDetail: number;
+  msaa: number;
+  /** how many pixels to draw at most; sharp screens get more than one per CSS pixel where this allows it */
+  maxPixels: number;
+  buildingSSE: number;
+  /** coarser buildings towards the horizon: cheaper, but the skyline thins out */
+  thinHorizon: boolean;
+  globeSSE: number;
+  /** render rate cap while the clock animates trains and nothing else asks for frames */
+  animFps: number;
+  /** trains closer than this get the 4-car models; further away a single line / point */
+  trainNearM: number;
+  /** track detail (rails, sleepers) shown / built within these camera distances of a chunk centre */
+  detailShowM: number;
+  detailLoadM: number;
+}
+&nbsp;
+export function qualitySettings(q: Quality): QualitySettings {
+  switch (q) {
+    case 'low': return {
+      shadows: false, shadowSize: 1024, softShadows: false, shadowDistance: 1000, ao: false, facadeShader: true, facadeDetail: 0.45,
+      msaa: 1, maxPixels: 0.4e6, buildingSSE: 20, thinHorizon: true, globeSSE: 4, animFps: 20, trainNearM: 1200, detailShowM: 330, detailLoadM: 480,
+    };
+    case 'high': return {
+      shadows: true, shadowSize: 4096, softShadows: true, shadowDistance: 3500, ao: true, facadeShader: true, facadeDetail: 1,
+      msaa: 4, maxPixels: 2.6e6, buildingSSE: 7, thinHorizon: false, globeSSE: 1.6, animFps: 60, trainNearM: 3500, detailShowM: 780, detailLoadM: 1050,
+    };
+    default: return {
+      shadows: false, shadowSize: 2048, softShadows: false, shadowDistance: 1800, ao: false, facadeShader: true, facadeDetail: 0.8,
+      msaa: 2, maxPixels: 1.6e6, buildingSSE: 11, thinHorizon: false, globeSSE: 2.5, animFps: 30, trainNearM: 2000, detailShowM: 450, detailLoadM: 650,
+    };
+  }
+}
+&nbsp;
+/**
+ * Canvas pixels per CSS pixel. A small map on a sharp screen (a phone) can afford 2, a large one less; never more than
+ * the screen has, and not below 0.85, where lines start to break up.
+ */
+export function resolutionScale(maxPixels: number, width: number, height: number, dpr: number): number {
+  const most = Math.min(2, Math.max(1, dpr));
+  return Math.round(Math.min(most, Math.max(0.85, Math.sqrt(maxPixels / Math.max(1, width * height)))) * 100) / 100;
+}
+&nbsp;
+/** Auto: one step down/up from a measured frame rate (renders per second while forced to render continuously). */
+export function autoStep(current: Quality, fps: number): Quality | null {
+  if (current === 'high' &amp;&amp; fps &lt; 35) return 'balanced';
+  if (current === 'balanced' &amp;&amp; fps &lt; 24) return 'low';
+  if (current === 'balanced' &amp;&amp; fps &gt; 55) return 'high';
+  return null;
+}
+&nbsp;
+const LAT = 3.12; const LON = 101.69;
+const MOON_ENU = Cesium.Cartesian3.normalize(new Cesium.Cartesian3(0.45, 0.35, -0.82), new Cesium.Cartesian3());
+const DAY = new Cesium.Color(1.0, 0.98, 0.95);
+const LOW_SUN = new Cesium.Color(1.0, 0.8, 0.6);
+const MOON = new Cesium.Color(0.55, 0.65, 0.95);
+/** Night: navy sky and a navy veil over the imagery, the same navy as the panels. */
+const NIGHT_SKY = Cesium.Color.fromCssColorString('#0c1d2b');
+const NIGHT_VEIL = Cesium.Color.fromCssColorString('#0d2430');
+const VEIL_ALPHA = 0.55;
+const AO_INTENSITY = 1.4;
+/** What lies behind a see-through ground by day (it would be black space with stars). */
+const EARTH = Cesium.Color.fromCssColorString('#46524c');
+&nbsp;
+/**
+ * Sun/moon lighting driven by the Cesium clock (a light direction clamped above the horizon so streets never go
+ * black), night factor for lit windows and imagery dimming, plus the shadow / AO / facade-shader quality presets.
+ */
+export class Environment {
+  readonly light: Cesium.DirectionalLight;
+  quality: Quality = <span class="cstat-no" title="statement not covered" >'balanced';</span>
+  night = <span class="cstat-no" title="statement not covered" >0;</span>
+  sunElevation = <span class="cstat-no" title="statement not covered" >90;</span>
+  private enu: Cesium.Matrix4;
+  private remove: () =&gt; void;
+  private lastMs = <span class="cstat-no" title="statement not covered" >Number.NaN;</span>
+  private veil: Cesium.Material;
+  private throughGround = <span class="cstat-no" title="statement not covered" >false;</span>
+  /** called with the new settings whenever the preset changes (trains, track detail, render pacing) */
+  readonly listeners: ((s: QualitySettings) =&gt; void)[] = <span class="cstat-no" title="statement not covered" >[];</span>
+&nbsp;
+<span class="fstat-no" title="function not covered" >  constructor(private <span class="cstat-no" title="statement not covered" >v</span>iewer: Cesium.Viewer, private <span class="cstat-no" title="statement not covered" >i</span>magery: Cesium.ImageryLayer | undefined, private <span class="cstat-no" title="statement not covered" >c</span>ity: CityLook | null, private <span class="cstat-no" title="statement not covered" >b</span>uildings: Cesium.Cesium3DTileset | null = <span class="branch-0 cbranch-no" title="branch not covered" >n</span>ull)</span> {
+    const { scene } = <span class="cstat-no" title="statement not covered" >viewer;</span>
+<span class="cstat-no" title="statement not covered" >    this.enu = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(LON, LAT));</span>
+<span class="cstat-no" title="statement not covered" >    this.light = new Cesium.DirectionalLight({ direction: this.toWorld(MOON_ENU), intensity: 2.2, color: DAY });</span>
+<span class="cstat-no" title="statement not covered" >    scene.light = this.light;</span>
+    // Imagery already has the sun baked in; terrain lambert shading only darkened it. Night dimming is done on
+    // the imagery layer instead (see tick).
+<span class="cstat-no" title="statement not covered" >    scene.globe.enableLighting = false;</span>
+<span class="cstat-no" title="statement not covered" >    scene.atmosphere.dynamicLighting = Cesium.DynamicAtmosphereLightingType.SUNLIGHT;</span>
+<span class="cstat-no" title="statement not covered" >    if (scene.skyAtmosphere) <span class="cstat-no" title="statement not covered" >scene.skyAtmosphere.perFragmentAtmosphere = true;</span></span>
+<span class="cstat-no" title="statement not covered" >    scene.fog.enabled = true;</span>
+<span class="cstat-no" title="statement not covered" >    scene.fog.minimumBrightness = 0.12;</span>
+    const sm = <span class="cstat-no" title="statement not covered" >viewer.shadowMap;</span>
+<span class="cstat-no" title="statement not covered" >    sm.fadingEnabled = true;</span>
+<span class="cstat-no" title="statement not covered" >    this.veil = Cesium.Material.fromType('Color', { color: NIGHT_VEIL.withAlpha(VEIL_ALPHA) });</span>
+<span class="cstat-no" title="statement not covered" >    this.remove = scene.preRender.<span class="fstat-no" title="function not covered" >addEventListener(()</span> =&gt; { <span class="cstat-no" title="statement not covered" >this.fitResolution(); <span class="cstat-no" title="statement not covered" >t</span>his.tick(); <span class="cstat-no" title="statement not covered" >t</span>his.fadeShadows(); }</span>);</span>
+  }
+&nbsp;
+  private <span class="fstat-no" title="function not covered" >to</span>World(local: Cesium.Cartesian3) {
+<span class="cstat-no" title="statement not covered" >    return Cesium.Cartesian3.normalize(Cesium.Matrix4.multiplyByPointAsVector(this.enu, local, new Cesium.Cartesian3()), new Cesium.Cartesian3());</span>
+  }
+&nbsp;
+<span class="fstat-no" title="function not covered" >  se</span>tQuality(q: Quality) {
+<span class="cstat-no" title="statement not covered" >    this.quality = q;</span>
+    const s = <span class="cstat-no" title="statement not covered" >qualitySettings(q);</span>
+    const sm = <span class="cstat-no" title="statement not covered" >this.viewer.shadowMap;</span>
+<span class="cstat-no" title="statement not covered" >    sm.size = s.shadowSize;</span>
+<span class="cstat-no" title="statement not covered" >    sm.softShadows = s.softShadows;</span>
+<span class="cstat-no" title="statement not covered" >    sm.maximumDistance = s.shadowDistance;</span>
+    const ao = <span class="cstat-no" title="statement not covered" >this.viewer.scene.postProcessStages.ambientOcclusion;</span>
+    const aoOk = <span class="cstat-no" title="statement not covered" >s.ao &amp;&amp; Cesium.PostProcessStageLibrary.isAmbientOcclusionSupported(this.viewer.scene);</span>
+<span class="cstat-no" title="statement not covered" >    ao.enabled = aoOk;</span>
+<span class="cstat-no" title="statement not covered" >    if (aoOk) {</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.intensity = AO_INTENSITY;</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.bias = 0.25;</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.lengthCap = 0.3;</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.stepSize = 1.6;</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.frustumLength = 1200;</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.blurStepSize = 1.2;</span>
+<span class="cstat-no" title="statement not covered" >      ao.uniforms.ambientOcclusionOnly = false;</span>
+    }
+<span class="cstat-no" title="statement not covered" >    this.city?.apply({ shader: s.facadeShader, detail: s.facadeDetail });</span>
+    const { scene } = <span class="cstat-no" title="statement not covered" >this.viewer;</span>
+<span class="cstat-no" title="statement not covered" >    scene.msaaSamples = s.msaa;</span>
+<span class="cstat-no" title="statement not covered" >    scene.postProcessStages.fxaa.enabled = false;</span>
+<span class="cstat-no" title="statement not covered" >    this.fitResolution();</span>
+<span class="cstat-no" title="statement not covered" >    scene.globe.maximumScreenSpaceError = s.globeSSE;</span>
+<span class="cstat-no" title="statement not covered" >    if (this.buildings) {</span>
+<span class="cstat-no" title="statement not covered" >      this.buildings.maximumScreenSpaceError = s.buildingSSE;</span>
+<span class="cstat-no" title="statement not covered" >      this.buildings.dynamicScreenSpaceError = s.thinHorizon;</span>
+<span class="cstat-no" title="statement not covered" >      this.buildings.foveatedScreenSpaceError = s.thinHorizon;</span>
+    }
+<span class="cstat-no" title="statement not covered" >    for (const l of this.listeners) <span class="cstat-no" title="statement not covered" >l(s);</span></span>
+<span class="cstat-no" title="statement not covered" >    this.lastMs = Number.NaN;</span>
+<span class="cstat-no" title="statement not covered" >    this.tick();</span>
+<span class="cstat-no" title="statement not covered" >    scene.requestRender();</span>
+  }
+&nbsp;
+  /** The ground is see-through: give it something calmer than outer space to show. */
+<span class="fstat-no" title="function not covered" >  se</span>t seeThrough(on: boolean) {
+<span class="cstat-no" title="statement not covered" >    this.throughGround = on;</span>
+<span class="cstat-no" title="statement not covered" >    this.lastMs = Number.NaN;</span>
+<span class="cstat-no" title="statement not covered" >    this.tick();</span>
+  }
+&nbsp;
+<span class="fstat-no" title="function not covered" >  ge</span>t settings() { <span class="cstat-no" title="statement not covered" >return qualitySettings(this.quality); }</span>
+&nbsp;
+  private <span class="fstat-no" title="function not covered" >fi</span>tResolution() {
+    const { clientWidth, clientHeight } = <span class="cstat-no" title="statement not covered" >this.viewer.scene.canvas;</span>
+    const scale = <span class="cstat-no" title="statement not covered" >resolutionScale(this.settings.maxPixels, clientWidth, clientHeight, window.devicePixelRatio);</span>
+<span class="cstat-no" title="statement not covered" >    if (scale !== this.viewer.resolutionScale) <span class="cstat-no" title="statement not covered" >this.viewer.resolutionScale = scale;</span></span>
+  }
+&nbsp;
+  private <span class="fstat-no" title="function not covered" >ti</span>ck() {
+    const ms = <span class="cstat-no" title="statement not covered" >Cesium.JulianDate.toDate(this.viewer.clock.currentTime).getTime();</span>
+<span class="cstat-no" title="statement not covered" >    if (Math.abs(ms - this.lastMs) &lt; 20000) <span class="cstat-no" title="statement not covered" >return; // the sun moves ~0.08° in 20 s</span></span>
+<span class="cstat-no" title="statement not covered" >    this.lastMs = ms;</span>
+    const { elevation, azimuth } = <span class="cstat-no" title="statement not covered" >solarPosition(ms, LAT, LON);</span>
+<span class="cstat-no" title="statement not covered" >    this.sunElevation = elevation;</span>
+    const night = <span class="cstat-no" title="statement not covered" >nightFactor(elevation);</span>
+<span class="cstat-no" title="statement not covered" >    this.night = night;</span>
+    // Sun direction with the elevation clamped to &gt;= 14° (softer, never grazing), blended into moonlight at night.
+    const s = <span class="cstat-no" title="statement not covered" >sunEnu(Math.max(14, elevation), azimuth);</span>
+    const day = <span class="cstat-no" title="statement not covered" >new Cesium.Cartesian3(-s[0], -s[1], -s[2]);</span>
+    const dirLocal = <span class="cstat-no" title="statement not covered" >Cesium.Cartesian3.normalize(Cesium.Cartesian3.lerp(day, MOON_ENU, night, new Cesium.Cartesian3()), new Cesium.Cartesian3());</span>
+<span class="cstat-no" title="statement not covered" >    this.light.direction = this.toWorld(dirLocal);</span>
+    const <span class="cstat-no" title="statement not covered" >warm = (1 - smoothstep(4, 28, elevation)) * (1 - night);</span>
+    const c = <span class="cstat-no" title="statement not covered" >Cesium.Color.lerp(DAY, LOW_SUN, warm, new Cesium.Color());</span>
+<span class="cstat-no" title="statement not covered" >    this.light.color = Cesium.Color.lerp(c, MOON, night, new Cesium.Color());</span>
+<span class="cstat-no" title="statement not covered" >    this.light.intensity = 2.2 * (1 - night) + 0.32 * night;</span>
+    const { scene } = <span class="cstat-no" title="statement not covered" >this.viewer;</span>
+    const dark = <span class="cstat-no" title="statement not covered" >night &gt; 0.75; // the dimmed daytime sky turns grey before it turns black</span>
+    const sky = <span class="cstat-no" title="statement not covered" >scene.skyAtmosphere;</span>
+<span class="cstat-no" title="statement not covered" >    if (sky) { <span class="cstat-no" title="statement not covered" >sky.brightnessShift = -0.78 * night; <span class="cstat-no" title="statement not covered" >s</span>ky.saturationShift = -0.2 * night; <span class="cstat-no" title="statement not covered" >s</span>ky.show = !dark; }</span></span>
+<span class="cstat-no" title="statement not covered" >    for (const body of [scene.skyBox, scene.sun, scene.moon]) <span class="cstat-no" title="statement not covered" >if (body) <span class="cstat-no" title="statement not covered" >body.show = !dark &amp;&amp; !this.throughGround;</span></span></span>
+<span class="cstat-no" title="statement not covered" >    scene.backgroundColor = dark ? NIGHT_SKY : this.throughGround ? EARTH : Cesium.Color.BLACK;</span>
+<span class="cstat-no" title="statement not covered" >    this.veil.uniforms.color = NIGHT_VEIL.withAlpha(VEIL_ALPHA * night);</span>
+    const veil = <span class="cstat-no" title="statement not covered" >night &gt; 0 ? this.veil : undefined;</span>
+<span class="cstat-no" title="statement not covered" >    if (scene.globe.material !== veil) <span class="cstat-no" title="statement not covered" >scene.globe.material = veil;</span></span>
+<span class="cstat-no" title="statement not covered" >    if (this.imagery) <span class="cstat-no" title="statement not covered" >Object.assign(this.imagery, imageryLook(night));</span></span>
+    const q = <span class="cstat-no" title="statement not covered" >qualitySettings(this.quality);</span>
+<span class="cstat-no" title="statement not covered" >    this.viewer.shadows = q.shadows &amp;&amp; night &lt; 0.5;</span>
+<span class="cstat-no" title="statement not covered" >    if (this.city) <span class="cstat-no" title="statement not covered" >this.city.night = night;</span></span>
+  }
+&nbsp;
+  /**
+   * Shadows and ambient occlusion belong to the street. Over the rooftops they end in a visible ring and turn into
+   * stripes, so they fade out as the camera climbs (only their strength: switching them off would recompile shaders).
+   */
+  private <span class="fstat-no" title="function not covered" >fa</span>deShadows() {
+    const { viewer } = <span class="cstat-no" title="statement not covered" >this;</span>
+<span class="cstat-no" title="statement not covered" >    if (!viewer.shadows) <span class="cstat-no" title="statement not covered" >return;</span></span>
+    const high = <span class="cstat-no" title="statement not covered" >smoothstep(220, 600, viewer.camera.positionCartographic.height);</span>
+<span class="cstat-no" title="statement not covered" >    viewer.shadowMap.darkness = 0.5 + 0.5 * high;</span>
+<span class="cstat-no" title="statement not covered" >    viewer.scene.postProcessStages.ambientOcclusion.uniforms.intensity = AO_INTENSITY * (1 - high);</span>
+  }
+&nbsp;
+<span class="fstat-no" title="function not covered" >  de</span>stroy() { <span class="cstat-no" title="statement not covered" >this.remove(); }</span>
+}
+&nbsp;</pre></td></tr></table></pre>
+
+                <div class='push'></div><!-- for sticky footer -->
+            </div><!-- /wrapper -->
+            <div class='footer quiet pad2 space-top1 center small'>
+                Code coverage generated by
+                <a href="https://vitest.dev/" target="_blank" rel="noopener noreferrer">Vitest</a>
+                at 2026-12-18T00:39:26.276Z
+            </div>
+        <script src="../../prettify.js"></script>
+        <script src="../../sorter.js"></script>
+        <script src="../../block-navigation.js"></script>
+        <script src="../../tooltip.js"></script>
+        <script src="../../init.js"></script>
+    </body>
+</html>
+    

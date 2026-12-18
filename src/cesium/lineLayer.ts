@@ -1,4 +1,5 @@
 import * as Cesium from 'cesium';
+import { elevatedStation, FEATURED, type PartRole } from '../lib/stationModel';
 import type { Direction, LineData, Station } from '../lib/types';
 
 /** Each direction runs on its own track, offset this far to the left of the GTFS centreline. */
@@ -95,7 +96,11 @@ export function drawLine(viewer: Cesium.Viewer, line: LineData, geo: Geometry) {
       });
     }
   }
-  for (const s of line.stations) addStation(ds, dir, geo, s, color);
+  const featured = FEATURED[line.id];
+  for (const s of line.stations) {
+    if (s.id === featured && s.kind !== 'underground') addDetailedStation(ds, dir, geo, s, color);
+    else addStation(ds, dir, geo, s, color);
+  }
   return ds;
 }
 
@@ -128,6 +133,42 @@ function addStation(ds: Cesium.CustomDataSource, dir: Direction, geo: Geometry, 
     add('roof', offsetUp(rail, 7.6), new Cesium.Cartesian3(140, 17.5, 0.5), Cesium.Color.fromCssColorString('#f4f6f5').withAlpha(0.93));
     for (const side of [-1, 1]) add('fascia' + side, offsetUp(lateral(rail, q, side * 8.8), 7.3), new Cesium.Cartesian3(140, 0.15, 1.0), color);
   }
+}
+
+const ROLE_COLOURS: Record<Exclude<PartRole, 'line'>, Cesium.Color> = {
+  concrete: CONCRETE,
+  platform: Cesium.Color.fromCssColorString('#dfe3e0'),
+  tactile: Cesium.Color.fromCssColorString('#e8c22c'),
+  glass: Cesium.Color.fromCssColorString('#a8c6c9').withAlpha(0.45),
+  steel: Cesium.Color.fromCssColorString('#8d9496'),
+  roof: Cesium.Color.fromCssColorString('#f4f6f5').withAlpha(0.93),
+  sign: Cesium.Color.fromCssColorString('#20302b'),
+  concourse: Cesium.Color.fromCssColorString('#e9ecea').withAlpha(0.8),
+};
+const X_AXIS = new Cesium.Cartesian3(1, 0, 0);
+const Y_AXIS = new Cesium.Cartesian3(0, 1, 0);
+
+/** The featured station in full: platforms, arched roof, concourse, escalators, lifts and a stair tower (src/lib/stationModel.ts). */
+function addDetailedStation(ds: Cesium.CustomDataSource, dir: Direction, geo: Geometry, s: Station, color: Cesium.Color) {
+  const i = dir.stops.find((x) => x.stopId === s.id)?.i ?? 0;
+  const q = geo.orientations['0'][i];
+  const rail = geo.centre[i];
+  const ground = geo.stationGround[s.id] ?? 0;
+  const railHeight = Math.max(4, Cesium.Cartographic.fromCartesian(rail).height - ground);
+  const m = Cesium.Matrix3.fromQuaternion(q);
+  elevatedStation(railHeight).forEach((p, k) => {
+    let orientation = q;
+    if (p.pitch) orientation = Cesium.Quaternion.multiply(orientation, Cesium.Quaternion.fromAxisAngle(Y_AXIS, -Cesium.Math.toRadians(p.pitch)), new Cesium.Quaternion());
+    if (p.roll) orientation = Cesium.Quaternion.multiply(orientation, Cesium.Quaternion.fromAxisAngle(X_AXIS, Cesium.Math.toRadians(p.roll)), new Cesium.Quaternion());
+    const offset = Cesium.Matrix3.multiplyByVector(m, new Cesium.Cartesian3(...p.at), new Cesium.Cartesian3());
+    ds.entities.add({
+      id: 'part' + k + ':' + s.id,
+      name: s.name,
+      position: Cesium.Cartesian3.add(rail, offset, new Cesium.Cartesian3()),
+      orientation,
+      box: { dimensions: new Cesium.Cartesian3(...p.size), material: p.role === 'line' ? color : ROLE_COLOURS[p.role] },
+    });
+  });
 }
 
 function circle(r: number, n: number) {

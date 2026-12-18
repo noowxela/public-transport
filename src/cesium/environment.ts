@@ -80,6 +80,20 @@ const EARTH = Cesium.Color.fromCssColorString('#46524c');
  * Sun/moon lighting driven by the Cesium clock (a light direction clamped above the horizon so streets never go
  * black), night factor for lit windows and imagery dimming, plus the shadow / AO / facade-shader quality presets.
  */
+/** Within this distance of the focus point (m) buildings load at their finest; by FOCUS_FAR they are back to the preset. */
+export const FOCUS_NEAR = 1500;
+export const FOCUS_FAR = 3500;
+
+/**
+ * Building screen-space error for a camera this far from the featured station: less than half the preset's error up
+ * close (more, smaller tiles: sharper footprints and roofs), easing back to the preset further out. Never below 3,
+ * where the tileset only gets heavier without looking better.
+ */
+export function focusSSE(base: number, distanceM: number): number {
+  const t = smoothstep(FOCUS_NEAR, FOCUS_FAR, distanceM);
+  return Math.max(3, base * (0.4 + 0.6 * t));
+}
+
 export class Environment {
   readonly light: Cesium.DirectionalLight;
   quality: Quality = 'balanced';
@@ -90,6 +104,7 @@ export class Environment {
   private lastMs = Number.NaN;
   private veil: Cesium.Material;
   private throughGround = false;
+  private focus: Cesium.Cartesian3 | null = null;
   /** called with the new settings whenever the preset changes (trains, track detail, render pacing) */
   readonly listeners: ((s: QualitySettings) => void)[] = [];
 
@@ -108,7 +123,7 @@ export class Environment {
     const sm = viewer.shadowMap;
     sm.fadingEnabled = true;
     this.veil = Cesium.Material.fromType('Color', { color: NIGHT_VEIL.withAlpha(VEIL_ALPHA) });
-    this.remove = scene.preRender.addEventListener(() => { this.fitResolution(); this.tick(); this.fadeShadows(); });
+    this.remove = scene.preRender.addEventListener(() => { this.fitResolution(); this.tick(); this.fadeShadows(); this.sharpenFocus(); });
   }
 
   private toWorld(local: Cesium.Cartesian3) {
@@ -149,6 +164,21 @@ export class Environment {
     this.lastMs = Number.NaN;
     this.tick();
     scene.requestRender();
+  }
+
+  /** Load buildings around this point in more detail (the featured station), or nothing for the preset everywhere. */
+  setFocus(lon: number, lat: number) { this.focus = Cesium.Cartesian3.fromDegrees(lon, lat); }
+
+  private sharpenFocus() {
+    const b = this.buildings;
+    if (!b || !this.focus) return;
+    const s = this.settings;
+    const d = Cesium.Cartesian3.distance(this.viewer.camera.positionWC, this.focus);
+    const sse = focusSSE(s.buildingSSE, d);
+    if (Math.abs(sse - b.maximumScreenSpaceError) > 0.25) b.maximumScreenSpaceError = sse;
+    // the horizon tricks would throw the extra detail away again
+    const thin = s.thinHorizon && d > FOCUS_FAR;
+    if (b.dynamicScreenSpaceError !== thin) { b.dynamicScreenSpaceError = thin; b.foveatedScreenSpaceError = thin; }
   }
 
   /** The ground is see-through: give it something calmer than outer space to show. */
