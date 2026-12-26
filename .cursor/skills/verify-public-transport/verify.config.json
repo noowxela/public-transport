@@ -1,0 +1,15 @@
+{
+  "app": "public-transport",
+  "defaultPort": 4612,
+  "forbiddenPorts": [],
+  "cwd": ".",
+  "build": ["npm", "run", "build"],
+  "serve": ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", "{port}", "--strictPort"],
+  "basePath": "/public-transport/",
+  "readyPath": "/public-transport/",
+  "readyIncludes": "root",
+  "readySelector": ".app",
+  "afterReadyMs": 8000,
+  "chromeFlags": ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  "env": {}
+}
