@@ -219,6 +219,8 @@ export class TrainManager {
           show: new Cesium.CallbackProperty(() => rec.near, false),
           shadows: Cesium.ShadowMode.DISABLED,
           customShader: new Cesium.ConstantProperty(this.look),
+          // Trains have their own skylight fill in TRAIN_GLSL; per-car dynamic cubemaps stall with gl.readPixels and recompile shaders every 1 km.
+          environmentMapOptions: new Cesium.ConstantProperty({ enabled: false }),
         },
       });
     }
