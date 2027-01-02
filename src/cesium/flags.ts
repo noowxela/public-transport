@@ -8,13 +8,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 /** Time between two layouts while the camera moves; in between the labels ride along with their dots. */
 const LAYOUT_MS = 140;
 
-interface Flag {
-  station: FlagStation; order: number; dot: SVGCircleElement; line: SVGPathElement; label: HTMLDivElement;
-  w: number; h: number; x: number; y: number; dist: number; seen: boolean; placed: PlacedLabel | null; px: number; py: number;
-  strong: boolean;
-  // Last painted DOM/SVG state to avoid redundant attribute & style writes on unchanged or hidden flags
-  pSeen: boolean; pOn: boolean; pR: string; pCx: string; pCy: string; pTf: string; pD: string;
-}
+interface Flag { station: FlagStation; order: number; dot: SVGCircleElement; line: SVGPathElement; label: HTMLDivElement; w: number; h: number; x: number; y: number; dist: number; seen: boolean; placed: PlacedLabel | null; px: number; py: number }
 
 /**
  * Station dots and name flags drawn as HTML over the map: always sharp, in the colours of the panels, and never on top
@@ -24,17 +18,13 @@ interface Flag {
 export class MapFlags {
   private flags: Flag[];
   private svg: SVGSVGElement;
-  private train: { label: HTMLDivElement; line: SVGPathElement; w: number; h: number; pOn: boolean; pTf: string; pD: string };
+  private train: { label: HTMLDivElement; line: SVGPathElement; w: number; h: number };
   private state: FlagState = { from: null, to: null, selected: null, train: null };
   private lastLayout = 0;
   private timer = 0;
   private trainAt: { x: number; y: number } | null = null;
   private remove: Cesium.Event.RemoveCallback;
   private dirty = true;
-  private blockedCache: Rect[] = [];
-  private blockedDirty = true;
-  private lastW = 0;
-  private lastH = 0;
   /** world position of the followed train's roof, set by the app every frame */
   trainPosition: Cesium.Cartesian3 | null = null;
   /** track between two stations; names keep off it where they can, and off the chosen ride most of all */
@@ -45,32 +35,15 @@ export class MapFlags {
     this.svg = document.createElementNS(SVG, 'svg');
     this.svg.setAttribute('aria-hidden', 'true');
     host.replaceChildren(this.svg);
-    const path = () => {
-      const el = this.svg.appendChild(document.createElementNS(SVG, 'path'));
-      el.style.display = 'none';
-      return el;
-    };
-    const label = (text: string) => {
-      const el = document.createElement('div');
-      el.className = 'flag';
-      el.textContent = text;
-      el.style.visibility = 'hidden';
-      host.append(el);
-      return el;
-    };
-    this.train = { line: path(), label: label(''), w: 0, h: 0, pOn: false, pTf: '', pD: '' };
+    const path = () => this.svg.appendChild(document.createElementNS(SVG, 'path'));
+    const label = (text: string) => { const el = document.createElement('div'); el.className = 'flag'; el.textContent = text; host.append(el); return el; };
+    this.train = { line: path(), label: label(''), w: 0, h: 0 };
     this.train.label.classList.add('train');
     const lines = stations.map(path);
-    this.flags = stations.map((station, order) => {
-      const dot = this.svg.appendChild(document.createElementNS(SVG, 'circle'));
-      dot.style.display = 'none';
-      return {
-        station, order, line: lines[order], dot, label: label(station.name),
-        w: 0, h: 0, x: 0, y: 0, dist: 0, seen: false, placed: null, px: 0, py: 0,
-        strong: false,
-        pSeen: false, pOn: false, pR: '', pCx: '', pCy: '', pTf: '', pD: '',
-      };
-    });
+    this.flags = stations.map((station, order) => ({
+      station, order, line: lines[order], dot: this.svg.appendChild(document.createElementNS(SVG, 'circle')), label: label(station.name),
+      w: 0, h: 0, x: 0, y: 0, dist: 0, seen: false, placed: null, px: 0, py: 0,
+    }));
     this.measure();
     void document.fonts?.ready.then(() => this.measure());
     this.remove = viewer.scene.postRender.addEventListener(() => this.update());
@@ -87,14 +60,11 @@ export class MapFlags {
     if (state.from && state.to) this.track.push({ points: thinned(state.from, state.to, 120), cost: 3 });
     for (const f of this.flags) {
       const on = f.station.id === state.from || f.station.id === state.to;
-      const sel = f.station.id === state.selected;
-      f.strong = on || sel;
       f.label.classList.toggle('on', on);
-      f.label.classList.toggle('selected', sel);
-      f.dot.setAttribute('class', on ? 'on' : sel ? 'selected' : '');
+      f.label.classList.toggle('selected', f.station.id === state.selected);
+      f.dot.setAttribute('class', on ? 'on' : f.station.id === state.selected ? 'selected' : '');
     }
     if (text) this.train.label.textContent = state.train ?? '';
-    this.blockedDirty = true;
     this.measure();
   }
 
@@ -116,7 +86,6 @@ export class MapFlags {
     for (const f of this.flags) { f.w = f.label.offsetWidth; f.h = f.label.offsetHeight; }
     this.train.w = this.train.label.offsetWidth; this.train.h = this.train.label.offsetHeight;
     this.dirty = true;
-    this.blockedDirty = true;
     this.viewer.scene.requestRender();
   }
 
@@ -126,15 +95,13 @@ export class MapFlags {
     if (this.viewer.isDestroyed()) return;
     const { scene, camera } = this.viewer;
     const w = scene.canvas.clientWidth; const h = scene.canvas.clientHeight;
-    if (w !== this.lastW || h !== this.lastH) { this.lastW = w; this.lastH = h; this.blockedDirty = true; }
     // riding along: the next stations; over the city: this part of town; from high up: the whole line
     const up = camera.positionCartographic.height;
     const reach = Math.max(1800, Math.min(7000, up * 10), up * 2.6);
     const { from, to, train } = this.state;
-    const camPos = camera.positionWC;
     let count = 0;
     for (const f of this.flags) {
-      f.dist = Cesium.Cartesian3.distance(camPos, f.station.position);
+      f.dist = Cesium.Cartesian3.distance(camera.positionWC, f.station.position);
       const always = !train && (f.station.id === from || f.station.id === to);
       const p = f.dist < reach || always ? Cesium.SceneTransforms.worldToWindowCoordinates(scene, f.station.position, scratch) : undefined;
       f.seen = !!p && p.x > -10 && p.y > -10 && p.x < w + 10 && p.y < h + 10;
@@ -157,47 +124,24 @@ export class MapFlags {
     return t ? { x: t.x - this.train.w / 2, y: t.y - 44 - this.train.h, w: this.train.w, h: this.train.h } : null;
   }
 
-  private readBlocked(): Rect[] {
-    if (!this.blockedDirty) return this.blockedCache;
-    this.blockedDirty = false;
-    const area = this.host.getBoundingClientRect();
-    const out: Rect[] = [];
-    const nodes = this.host.parentElement?.querySelectorAll('[data-block]');
-    if (nodes) {
-      for (let i = 0; i < nodes.length; i++) {
-        const r = nodes[i].getBoundingClientRect();
-        if (r.width > 0) out.push({ x: r.left - area.left, y: r.top - area.top, w: r.width, h: r.height });
-      }
-    }
-    this.blockedCache = out;
-    return out;
-  }
-
   private layout(w: number, h: number, now: number) {
     this.lastLayout = now;
     this.dirty = false;
     window.clearTimeout(this.timer);
-    const baseBlocked = this.readBlocked();
+    const area = this.host.getBoundingClientRect();
+    const blocked = [...(this.host.parentElement?.querySelectorAll('[data-block]') ?? [])].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0)
+      .map((r) => ({ x: r.left - area.left, y: r.top - area.top, w: r.width, h: r.height }));
     const train = this.trainBox();
-    const blocked = train ? [...baseBlocked, train] : baseBlocked;
+    if (train) blocked.push(train);
     const { from, to, selected } = this.state;
     const ends = this.flags.filter((f) => f.station.id === from || f.station.id === to).map((f) => f.order);
-    const minEnd = ends.length === 2 ? Math.min(ends[0], ends[1]) : -1;
-    const maxEnd = ends.length === 2 ? Math.max(ends[0], ends[1]) : -1;
-    const items: LabelItem[] = [];
-    const previous = new Map<string, number>();
-    const lastIdx = this.flags.length - 1;
-    for (const f of this.flags) {
-      if (f.placed) previous.set(f.station.id, f.placed.slot);
-      if (!f.seen) continue;
-      const isEnd = ends.includes(f.order);
-      const riding = ends.length === 2 && f.order > minEnd && f.order < maxEnd;
-      items.push({
-        id: f.station.id, x: f.x, y: f.y, w: f.w, h: f.h,
-        priority: (f.station.id === selected ? 400 : isEnd ? 300 : riding ? 200 : f.order === 0 || f.order === lastIdx ? 120 : 100) - f.dist / 1000,
-        must: f.station.id === selected || isEnd,
-      });
-    }
+    const riding = (f: Flag) => ends.length === 2 && f.order > Math.min(...ends) && f.order < Math.max(...ends);
+    const items: LabelItem[] = this.flags.filter((f) => f.seen).map((f) => ({
+      id: f.station.id, x: f.x, y: f.y, w: f.w, h: f.h,
+      priority: (f.station.id === selected ? 400 : ends.includes(f.order) ? 300 : riding(f) ? 200 : f.order === 0 || f.order === this.flags.length - 1 ? 120 : 100) - f.dist / 1000,
+      must: f.station.id === selected || ends.includes(f.order),
+    }));
+    const previous = new Map(this.flags.filter((f) => f.placed).map((f) => [f.station.id, f.placed!.slot]));
     const max = Math.max(5, Math.min(15, Math.round((w * h) / 68000)));
     const placed = new Map(placeLabels(items, { x: 0, y: 0, w, h }, blocked, max, previous, this.drawnTrack(w, h)).map((p) => [p.id, p]));
     for (const f of this.flags) { f.placed = placed.get(f.station.id) ?? null; f.px = f.x; f.py = f.y; }
@@ -206,20 +150,14 @@ export class MapFlags {
   /** The track as it lies in the picture now. */
   private drawnTrack(w: number, h: number): Track[] {
     const out: Track[] = [];
-    const scene = this.viewer.scene;
     for (const { points, cost } of this.track) {
-      let hasLast = false;
-      let lx = 0; let ly = 0;
-      for (let i = 0; i < points.length; i++) {
-        const at = Cesium.SceneTransforms.worldToWindowCoordinates(scene, points[i], scratch);
-        if (at) {
-          if (hasLast && Math.max(at.x, lx) > 0 && Math.min(at.x, lx) < w && Math.max(at.y, ly) > 0 && Math.min(at.y, ly) < h) {
-            out.push({ line: [lx, ly, at.x, at.y], cost });
-          }
-          lx = at.x; ly = at.y; hasLast = true;
-        } else {
-          hasLast = false;
+      let last: Cesium.Cartesian2 | undefined;
+      for (const p of points) {
+        const at = Cesium.SceneTransforms.worldToWindowCoordinates(this.viewer.scene, p);
+        if (at && last && Math.max(at.x, last.x) > 0 && Math.min(at.x, last.x) < w && Math.max(at.y, last.y) > 0 && Math.min(at.y, last.y) < h) {
+          out.push({ line: [last.x, last.y, at.x, at.y], cost });
         }
+        last = at;
       }
     }
     return out;
@@ -228,43 +166,23 @@ export class MapFlags {
   private paint(count: number) {
     const small = count > 14;
     for (const f of this.flags) {
-      if (f.seen !== f.pSeen) {
-        f.pSeen = f.seen;
-        f.dot.style.display = f.seen ? '' : 'none';
-      }
-      if (f.seen) {
-        const cx = f.x.toFixed(1);
-        const cy = f.y.toFixed(1);
-        const r = f.strong ? '7.5' : small ? '4' : '5.5';
-        if (cx !== f.pCx) { f.pCx = cx; f.dot.setAttribute('cx', cx); }
-        if (cy !== f.pCy) { f.pCy = cy; f.dot.setAttribute('cy', cy); }
-        if (r !== f.pR) { f.pR = r; f.dot.setAttribute('r', r); }
-      }
+      const strong = f.dot.getAttribute('class') !== '';
+      f.dot.style.display = f.seen ? '' : 'none';
+      if (f.seen) { f.dot.setAttribute('cx', f.x.toFixed(1)); f.dot.setAttribute('cy', f.y.toFixed(1)); f.dot.setAttribute('r', strong ? '7.5' : small ? '4' : '5.5'); }
       const on = f.seen && !!f.placed;
-      if (on !== f.pOn) {
-        f.pOn = on;
-        f.label.style.visibility = on ? 'visible' : 'hidden';
-        f.line.style.display = on ? '' : 'none';
-      }
+      f.label.style.visibility = on ? 'visible' : 'hidden';
+      f.line.style.display = on ? '' : 'none';
       if (!on) continue;
       const dx = f.x - f.px; const dy = f.y - f.py;
-      const tf = `translate(${(f.placed!.left + dx).toFixed(1)}px, ${(f.placed!.top + dy).toFixed(1)}px)`;
-      const d = `M${f.x.toFixed(1)} ${f.y.toFixed(1)}L${(f.placed!.ax + dx).toFixed(1)} ${(f.placed!.ay + dy).toFixed(1)}`;
-      if (tf !== f.pTf) { f.pTf = tf; f.label.style.transform = tf; }
-      if (d !== f.pD) { f.pD = d; f.line.setAttribute('d', d); }
+      f.label.style.transform = `translate(${(f.placed!.left + dx).toFixed(1)}px, ${(f.placed!.top + dy).toFixed(1)}px)`;
+      f.line.setAttribute('d', `M${f.x.toFixed(1)} ${f.y.toFixed(1)}L${(f.placed!.ax + dx).toFixed(1)} ${(f.placed!.ay + dy).toFixed(1)}`);
     }
     const box = this.trainBox();
-    const tOn = !!box;
-    if (tOn !== this.train.pOn) {
-      this.train.pOn = tOn;
-      this.train.label.style.visibility = tOn ? 'visible' : 'hidden';
-      this.train.line.style.display = tOn ? '' : 'none';
-    }
+    this.train.label.style.visibility = box ? 'visible' : 'hidden';
+    this.train.line.style.display = box ? '' : 'none';
     if (box) {
-      const tf = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
-      const d = `M${this.trainAt!.x.toFixed(1)} ${this.trainAt!.y.toFixed(1)}V${(box.y + box.h).toFixed(1)}`;
-      if (tf !== this.train.pTf) { this.train.pTf = tf; this.train.label.style.transform = tf; }
-      if (d !== this.train.pD) { this.train.pD = d; this.train.line.setAttribute('d', d); }
+      this.train.label.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
+      this.train.line.setAttribute('d', `M${this.trainAt!.x.toFixed(1)} ${this.trainAt!.y.toFixed(1)}V${(box.y + box.h).toFixed(1)}`);
     }
   }
 }

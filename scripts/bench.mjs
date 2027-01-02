@@ -646,7 +646,7 @@ async function main() {
   }
 
   if (opts.json) {
-    const stripped = runs.map(({ cpuProfile, ...rest }) => rest);
+    const stripped = opts.profile ? runs : runs.map(({ cpuProfile, ...rest }) => rest);
     fs.writeFileSync(opts.json, JSON.stringify({ summary, runs: stripped }, null, 2) + '\n');
     console.log('Saved JSON to ' + opts.json);
   }
