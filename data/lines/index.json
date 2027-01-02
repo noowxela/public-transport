@@ -1,0 +1,11 @@
+{
+  "lines": [
+    {
+      "id": "kajang",
+      "name": "MRT Kajang Line",
+      "nameZh": "MRT 加影线",
+      "color": "#047940",
+      "href": "data/lines/kajang/line.json"
+    }
+  ]
+}
