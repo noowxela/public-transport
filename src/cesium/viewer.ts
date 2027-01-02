@@ -56,6 +56,7 @@ export async function createViewer(container: HTMLElement, creditContainer: HTML
     geocoder: false,
     homeButton: false,
     sceneModePicker: false,
+    scene3DOnly: true,
     navigationHelpButton: false,
     fullscreenButton: false,
     infoBox: false,
