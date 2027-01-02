@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "models": "node scripts/build-train-model.mjs",
     "textures": "node scripts/build-textures.mjs",
-    "check:repo": "node scripts/check-repo.mjs"
+    "check:repo": "node scripts/check-repo.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
     "@fontsource-variable/sofia-sans": "^5.3.1",
