@@ -23,7 +23,7 @@ const QUERY = '?debug=1&t=2027-01-04T08:15&quality=medium';
 const VIEWPORT = { width: 1280, height: 720 };
 
 function parseArgs(argv) {
-  const opts = { runs: 5, build: true, profile: false, json: null, port: 0 };
+  const opts = { runs: 5, build: true, profile: false, json: null, port: 0, compare: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--runs') opts.runs = Math.max(1, Number(argv[++i]) || 5);
@@ -31,6 +31,7 @@ function parseArgs(argv) {
     else if (a === '--profile') { opts.profile = true; opts.runs = 1; }
     else if (a === '--json') opts.json = argv[++i];
     else if (a === '--port') opts.port = Number(argv[++i]) || 0;
+    else if (a === '--compare') opts.compare = [path.resolve(argv[++i]), path.resolve(argv[++i])];
   }
   return opts;
 }
@@ -81,6 +82,27 @@ function httpGet(port, urlPath) {
     req.on('error', reject);
     req.setTimeout(10000, () => req.destroy(new Error('timeout')));
     req.end();
+  });
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.txt': 'text/plain' };
+
+function startStaticDistServer(distDir, port) {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      let rel = urlPath.startsWith(BASE_PATH) ? urlPath.slice(BASE_PATH.length) : urlPath.replace(/^\//, '');
+      if (!rel || rel.endsWith('/')) rel += 'index.html';
+      const filePath = path.join(distDir, decodeURIComponent(rel));
+      if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        res.writeHead(404); res.end('Not found'); return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(filePath).pipe(res);
+    });
+    srv.on('error', reject);
+    srv.listen(port, '127.0.0.1', () => resolve(srv));
   });
 }
 
@@ -483,6 +505,65 @@ function summarizeProfile(profile) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const chromeBin = findChrome();
+
+  if (opts.compare) {
+    const [dirA, dirB] = opts.compare;
+    const portA = await freePort();
+    const portB = await freePort();
+    const srvA = await startStaticDistServer(dirA, portA);
+    const srvB = await startStaticDistServer(dirB, portB);
+    const runsA = [], runsB = [];
+    try {
+      for (let i = 0; i < opts.runs; i++) {
+        // Alternate order each pair (A,B then B,A) to eliminate drift bias
+        const aFirst = i % 2 === 0;
+        const first = aFirst ? ['A', portA, runsA] : ['B', portB, runsB];
+        const second = aFirst ? ['B', portB, runsB] : ['A', portA, runsA];
+        for (const [label, p, arr] of [first, second]) {
+          const r = await runOnce(chromeBin, p, false);
+          arr.push(r);
+          console.log(
+            `[pair ${i + 1}/${opts.runs} ${label}] load=${r.loadMs}ms | frame p50=${r.frameTimeMs.p50.toFixed(1)} p95=${r.frameTimeMs.p95.toFixed(1)} | cpu p50=${r.cpuRenderMs.p50.toFixed(1)} p95=${r.cpuRenderMs.p95.toFixed(1)} max=${r.cpuRenderMs.max.toFixed(1)}ms | dc=${r.drawCallsMean} | heap=${r.jsHeapMB}MB | err=${r.errors.length}`
+          );
+        }
+      }
+    } finally {
+      srvA.close(); srvB.close();
+    }
+    const aggOf = (arr, fn) => { const v = arr.map(fn); return { median: Number(median(v).toFixed(2)), min: Number(Math.min(...v).toFixed(2)), max: Number(Math.max(...v).toFixed(2)) }; };
+    const cmp = (name, fn) => {
+      const a = aggOf(runsA, fn), b = aggOf(runsB, fn);
+      const pct = a.median ? (((b.median - a.median) / a.median) * 100).toFixed(1) : '0.0';
+      const wins = runsA.filter((ra, idx) => fn(runsB[idx]) < fn(ra)).length;
+      console.log(`  ${name.padEnd(20)} A=${String(a.median).padStart(7)} [${a.min}..${a.max}]  ->  B=${String(b.median).padStart(7)} [${b.min}..${b.max}]  (${pct}% | B faster ${wins}/${opts.runs})`);
+      return { a, b, pct: Number(pct), bFasterPairs: wins };
+    };
+    console.log(`\n=== INTERLEAVED A/B SUMMARY (${opts.runs} pairs, LoadAvg: ${os.loadavg().map((x) => x.toFixed(2)).join(', ')}) ===`);
+    const metrics = {
+      loadMs: cmp('loadMs', (r) => r.loadMs),
+      frameP50Ms: cmp('frameP50Ms', (r) => r.frameTimeMs.p50),
+      frameP95Ms: cmp('frameP95Ms', (r) => r.frameTimeMs.p95),
+      frameP99Ms: cmp('frameP99Ms', (r) => r.frameTimeMs.p99),
+      cpuP50Ms: cmp('cpuP50Ms', (r) => r.cpuRenderMs.p50),
+      cpuP95Ms: cmp('cpuP95Ms', (r) => r.cpuRenderMs.p95),
+      cpuP99Ms: cmp('cpuP99Ms', (r) => r.cpuRenderMs.p99),
+      cpuMaxMs: cmp('cpuMaxMs', (r) => r.cpuRenderMs.max),
+      overviewCpu: cmp('phase.overview', (r) => r.phaseCpuMean.overview),
+      viaductCpu: cmp('phase.viaductSweep', (r) => r.phaseCpuMean.viaductSweep),
+      followCpu: cmp('phase.trainFollow', (r) => r.phaseCpuMean.trainFollow),
+      fastPanCpu: cmp('phase.fastPan', (r) => r.phaseCpuMean.fastPan),
+      drawCallsMean: cmp('drawCallsMean', (r) => r.drawCallsMean),
+      drawCallsMax: cmp('drawCallsMax', (r) => r.drawCallsMax),
+      jsHeapMB: cmp('jsHeapMB', (r) => r.jsHeapMB ?? 0),
+    };
+    const errA = runsA.reduce((s, r) => s + r.errors.length, 0);
+    const errB = runsB.reduce((s, r) => s + r.errors.length, 0);
+    console.log(`  errors               A=${errA}  B=${errB}`);
+    if (opts.json) {
+      fs.writeFileSync(opts.json, JSON.stringify({ meta: { pairs: opts.runs, loadavg: os.loadavg(), dirA, dirB }, metrics, errA, errB, runsA, runsB }, null, 2) + '\n');
+    }
+    return;
+  }
 
   if (opts.build || !fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
     const b = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' });

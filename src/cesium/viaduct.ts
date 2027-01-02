@@ -35,6 +35,30 @@ export const DETAIL_SHOW_M = 780;
 
 const toVec = (c: Cesium.Cartesian3): Vec3 => [c.x, c.y, c.z];
 
+function boundingSphereFromFloat64(pos: Float64Array): Cesium.BoundingSphere {
+  const n = pos.length;
+  if (n < 3) return new Cesium.BoundingSphere();
+  let minX = pos[0], maxX = pos[0];
+  let minY = pos[1], maxY = pos[1];
+  let minZ = pos[2], maxZ = pos[2];
+  for (let i = 3; i < n; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    if (x < minX) minX = x; else if (x > maxX) maxX = x;
+    if (y < minY) minY = y; else if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; else if (z > maxZ) maxZ = z;
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  let maxR2 = 0;
+  for (let i = 0; i < n; i += 3) {
+    const dx = pos[i] - cx, dy = pos[i + 1] - cy, dz = pos[i + 2] - cz;
+    const r2 = dx * dx + dy * dy + dz * dz;
+    if (r2 > maxR2) maxR2 = r2;
+  }
+  return new Cesium.BoundingSphere(new Cesium.Cartesian3(cx, cy, cz), Math.sqrt(maxR2));
+}
+
 export function toCesiumGeometry(m: Mesh, withSt: boolean) {
   const t = toTyped(m);
   const attributes = new Cesium.GeometryAttributes();
@@ -45,7 +69,7 @@ export function toCesiumGeometry(m: Mesh, withSt: boolean) {
     attributes,
     indices: t.indices,
     primitiveType: Cesium.PrimitiveType.TRIANGLES,
-    boundingSphere: Cesium.BoundingSphere.fromVertices(Array.from(t.positions)),
+    boundingSphere: boundingSphereFromFloat64(t.positions),
   });
 }
 
